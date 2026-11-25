@@ -102,7 +102,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 63 | [Keep write previews out of the change journal](63-preview-journal.md) | `task/63-preview-journal` | merged |
 | 64 | [Limit site info for draft-only tokens](64-draft-site-info.md) | `task/64-draft-site-info` | merged |
 | 65 | [Open broken-link nodes from the graph sidebar](65-graph-broken-link-navigation.md) | `task/65-graph-broken-link-navigation` | merged |
-| 66 | [Align TV input help with the API](66-tv-input-help.md) | `task/66-tv-input-help` | specified |
+| 66 | [Align TV input help with the API](66-tv-input-help.md) | `task/66-tv-input-help` | merged |
 
 ## Doing several briefs in a row
 
@@ -169,6 +169,9 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 66 is merged locally. fordev has the three files from `68fb728`, with originals in
+  `.local/fordev-before-68fb728/`. Verified that TV help, field descriptions and input hints
+  agree with the API. PHP 7.4.33 passed 6276 PHP checks and 43 Node tests.
 - Task 65 is merged locally. fordev serves the `graph.js` asset from `0765546` with the
   expected hash. Its original is in `.local/fordev-before-0765546/`. Chrome verified
   sidebar navigation and distinct same-name missing nodes with a local graph fixture.
