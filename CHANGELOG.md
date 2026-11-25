@@ -265,6 +265,8 @@ After alpha3:
 - Require an `admin` token for read-only SQL via `modx_query_db`, in addition to the site setting.
 - Keep linked page drafts unpublished and unscheduled in resource updates, bulk operations
   and explicit undo. Use `apply_draft` to transfer approved edits to the original page.
+- Preserve insertions at the start of a replaced range in `modx_edit_code` and `modx_edit_file`,
+  keep same-position insertions in request order, and reject insertions inside a replaced range.
 
 Stage 7 — manager:
 

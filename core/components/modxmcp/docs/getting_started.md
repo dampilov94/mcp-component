@@ -220,6 +220,9 @@ scenarios it can carry out.
   delete line 5: `{start_line: 5, replacement: ""}`;
   insert before line 2: `{start_line: 2, end_line: 1, replacement: "…"}`;
   append at the end: `{start_line: 11, end_line: 10, replacement: "…"}`.
+  Every edit refers to the original lines. An insertion at the start of a replaced range
+  appears before the replacement. Insertions at the same position appear in request order.
+  Insertions inside a replaced or deleted range are rejected.
 - `modx_delete {kind, id|name, expected_revision?}`
 - `modx_duplicate {kind, id|name, new_name?, fields?}` — a copy with its writable
   relations. A page copy is unpublished and has no children.
