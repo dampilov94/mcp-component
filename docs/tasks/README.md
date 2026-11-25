@@ -101,6 +101,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 62 | [Keep protected static elements out of replace plans](62-replace-static-path-plan.md) | `task/62-replace-static-path-plan` | merged |
 | 63 | [Keep write previews out of the change journal](63-preview-journal.md) | `task/63-preview-journal` | merged |
 | 64 | [Limit site info for draft-only tokens](64-draft-site-info.md) | `task/64-draft-site-info` | merged |
+| 65 | [Open broken-link nodes from the graph sidebar](65-graph-broken-link-navigation.md) | `task/65-graph-broken-link-navigation` | specified |
 
 ## Doing several briefs in a row
 
