@@ -6537,6 +6537,97 @@ $hRollRow = $hSite->pdo->query('SELECT source, user_id, token_id FROM modx_modxm
 check('history page: rollback to a checkpoint is one manager changeset', $hRoll['performed'] === true && $hRollRow['source'] === 'manager' && (int) $hRollRow['user_id'] === 2 && $hRollRow['token_id'] === null
     && $hSite->getCount('modChunk', array('name' => 'шапка')) === 0 && $hSite->getCount('modChunk', array('name' => 'подвал')) === 0);
 
+// The session and checkpoint limits count only matches, even when other history is present.
+$undoLimitDir = realpath(sys_get_temp_dir()) . '/modxmcp-undo-limit-' . bin2hex(random_bytes(6));
+mkdir($undoLimitDir . '/core', 0700, true);
+$undoLimitSite = fakeSite($undoLimitDir, array('modxmcp.auto_static' => false));
+$undoLimitSite->store('modUser', array('id' => 2, 'username' => 'Manager', 'primary_group' => 0));
+$undoLimitSite->user = $undoLimitSite->getObject('modUser', 2);
+$undoLimitContext = new Context($undoLimitSite, $hDev->token, $hCore, function () { throw new RuntimeException('no store in tests'); });
+$undoLimitChunk = $call($undoLimitContext, 'create', array('kind' => 'chunk', 'fields' => array('name' => 'undo-limit', 'description' => 'Initial')));
+$undoLimitContext->sessionId = 'session-undo-limit';
+$undoLimitCheckpoint = $call($undoLimitContext, 'checkpoint', array('label' => 'Undo limit'))['checkpoint_id'];
+$undoLimitJournal = $undoLimitContext->journal();
+$undoLimitOriginal = $undoLimitSite->row('modChunk', $undoLimitChunk['id']);
+$undoLimitState = Snapshot::capture($undoLimitSite, $undoLimitContext->kinds->get('chunk'), $undoLimitChunk['id']);
+$undoLimitDescriptions = array('Initial', 'Updated once', 'Updated twice');
+$undoLimitRevisions = array();
+foreach ($undoLimitDescriptions as $description) {
+    $undoLimitState['fields']['description'] = $description;
+    $undoLimitRevisions[] = $undoLimitContext->blobs()->put(Snapshot::encode($undoLimitState));
+}
+$undoLimitMeta = array('source' => 'mcp', 'session_id' => $undoLimitContext->sessionId, 'tool' => 'update', 'summary' => 'Update fixture');
+$undoLimitChange = array('kind' => 'chunk', 'object_key' => $undoLimitChunk['id'], 'label' => 'undo-limit', 'op' => 'update', 'reversible' => true);
+$undoLimitSeed = static function ($index) use ($undoLimitJournal, $undoLimitMeta, $undoLimitChange, $undoLimitRevisions) {
+    return $undoLimitJournal->commit($undoLimitMeta, array($undoLimitChange + array(
+        'before_revision' => $undoLimitRevisions[$index % 3],
+        'after_revision' => $undoLimitRevisions[($index + 1) % 3],
+    )));
+};
+$undoLimitIds = array();
+for ($i = 0; $i < 500; $i++) { $undoLimitIds[] = $undoLimitSeed($i); }
+$undoLimitSite->store('modChunk', array('description' => $undoLimitDescriptions[500 % 3]) + $undoLimitOriginal);
+$undoLimitOtherChange = array('object_key' => 9999, 'before_revision' => $undoLimitRevisions[0], 'after_revision' => $undoLimitRevisions[1]) + $undoLimitChange;
+$undoLimitJournal->commit(array('source' => 'manager', 'session_id' => null) + $undoLimitMeta, array($undoLimitOtherChange));
+$undoLimitUndone = $undoLimitJournal->commit($undoLimitMeta, array($undoLimitOtherChange));
+$undoLimitUndo = $undoLimitJournal->commit(array('undoes' => array($undoLimitUndone), 'tool' => 'undo') + $undoLimitMeta, array($undoLimitOtherChange));
+$undoLimitJournal->setUndone(array($undoLimitUndone), $undoLimitUndo);
+$undoLimitJournal->commit($undoLimitMeta, array());
+
+$undoLimitCheckpointArgs = array('to_checkpoint' => $undoLimitCheckpoint);
+$undoLimitSelectors = array(array('this_session' => true), $undoLimitCheckpointArgs);
+$undoLimitExpected = array_reverse($undoLimitIds);
+foreach ($undoLimitSelectors as $selector) {
+    $plan = $call($undoLimitContext, 'undo', $selector);
+    check('undo limit: plan includes all 500 matches in order', $plan['changesets'] === $undoLimitExpected && !$plan['performed'] && $plan['conflicts'] === 0);
+}
+require_once $hCore . 'processors/mgr/history/undo.class.php';
+$undoLimitManager = static function (array $flags = array()) use ($undoLimitSite, $undoLimitCheckpointArgs) {
+    return (new ModxmcpHistoryUndoProcessor($undoLimitSite, $undoLimitCheckpointArgs + $flags))->process();
+};
+$undoLimitManagerPlan = $undoLimitManager();
+check('undo limit: manager plans all 500 matching changesets',
+    $undoLimitManagerPlan['success'] && $undoLimitManagerPlan['object']['changesets'] === $undoLimitExpected && !$undoLimitManagerPlan['object']['performed']);
+
+$undoLimitExtra = $undoLimitSeed(500);
+$undoLimitSite->store('modChunk', array('description' => $undoLimitDescriptions[501 % 3]) + $undoLimitOriginal);
+$undoLimitBefore = static function () use ($undoLimitSite) {
+    return array(
+        $undoLimitSite->tableDump('modChunk'), $undoLimitSite->events, $undoLimitSite->managerActions,
+        $undoLimitSite->pdo->query('SELECT * FROM modx_modxmcp_changesets ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+        $undoLimitSite->pdo->query('SELECT * FROM modx_modxmcp_changes ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+    );
+};
+$undoLimitUnchanged = $undoLimitBefore();
+foreach ($undoLimitSelectors as $selector) {
+    foreach (array(array(), array('confirm' => true), array('confirm' => true, 'force' => true)) as $flags) {
+        $e = throws('undo limit: refuses an oversized selection', ApiException::class, function () use ($call, $undoLimitContext, $selector, $flags) {
+            $call($undoLimitContext, 'undo', $selector + $flags);
+        });
+        check('undo limit: gives the limit and suggests an explicit selection',
+            $e && $e->errorCode === 'validation_failed' && $e->details === array('limit' => 500)
+            && strpos($e->getMessage(), 'Nothing was undone') !== false && strpos($e->getMessage(), 'changeset_id') !== false);
+    }
+}
+foreach (array(array(), array('confirm' => 'true', 'force' => 'true')) as $flags) {
+    $result = $undoLimitManager($flags);
+    check('undo limit: manager refuses oversized preview and forced rollback', !$result['success'] && strpos($result['message'], 'Nothing was undone') !== false);
+}
+check('undo limit: refusals leave objects, history, events and the manager log unchanged', $undoLimitBefore() === $undoLimitUnchanged);
+$undoLimitPage = $undoLimitJournal->page(array(), 501, 0);
+check('undo limit: ordinary pagination still caps each page at 500',
+    count($undoLimitPage['changesets']) === 500 && $undoLimitPage['total'] > 500
+    && count($undoLimitJournal->page(array(), 501, 500)['changesets']) === $undoLimitPage['total'] - 500);
+check('undo limit: explicit last still selects only the requested count',
+    $call($undoLimitContext, 'undo', array('last' => 1))['changesets'] === array($undoLimitExtra));
+$undoLimitExplicit = $call($undoLimitContext, 'undo', array('changeset_id' => $undoLimitExtra, 'confirm' => true));
+check('undo limit: explicit ID remains undoable', $undoLimitExplicit['performed'] && $undoLimitExplicit['changesets'] === array($undoLimitExtra));
+$undoLimitManagerResult = $undoLimitManager(array('confirm' => 'true'));
+check('undo limit: manager can roll back exactly 500 matches in one operation',
+    $undoLimitManagerResult['success'] && $undoLimitManagerResult['object']['performed']
+    && $undoLimitManagerResult['object']['changesets'] === $undoLimitExpected
+    && $undoLimitSite->row('modChunk', $undoLimitChunk['id'])['description'] === 'Initial');
+
 // the guards of the API apply to the page
 $hSettingKind = $hAdmin->kinds->get('system_setting');
 $hSite->store('modSystemSetting', array('key' => 'modxmcp.api_limit', 'value' => '50', 'xtype' => 'textfield', 'namespace' => 'modxmcp', 'area' => 'modxmcp:main'));

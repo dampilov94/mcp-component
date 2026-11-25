@@ -9,6 +9,8 @@ use ModxMCP\DbException;
  * Snapshots themselves live in the BlobStore; a change refers to them by revision.
  */
 final class Journal {
+    const UNDO_SELECTION_LIMIT = 500;
+
     private $modx;
 
     public function __construct(\xPDO $modx) {
@@ -138,17 +140,26 @@ final class Journal {
         return $page['changesets'];
     }
 
+    /** Read at most one extra match to detect an oversized undo selection in the same query. */
+    public function undoCandidates(array $filter) {
+        return $this->selectPage($filter, self::UNDO_SELECTION_LIMIT + 1, 0, false)['changesets'];
+    }
+
     /**
      * One page of changesets, newest first, and how many match in all.
      * @return array ['changesets' => [...], 'total' => int]
      */
     public function page(array $filter, $limit, $start, $withTotal = true) {
+        return $this->selectPage($filter, max(1, min(500, (int) $limit)), max(0, (int) $start), $withTotal);
+    }
+
+    private function selectPage(array $filter, int $limit, int $start, $withTotal) {
         $built = $this->where($filter);
         if ($built === null) { return array('changesets' => array(), 'total' => 0); }
         list($where, $params) = $built;
         $rows = $this->run(
             'SELECT c.* FROM ' . $this->t('changesets') . ' c WHERE ' . implode(' AND ', $where)
-            . ' ORDER BY c.`id` DESC LIMIT ' . max(1, min(500, (int) $limit)) . ' OFFSET ' . max(0, (int) $start),
+            . ' ORDER BY c.`id` DESC LIMIT ' . $limit . ' OFFSET ' . $start,
             $params
         )->fetchAll(\PDO::FETCH_ASSOC);
         $total = $withTotal

@@ -7,6 +7,7 @@ use ModxMCP\Draft\DraftStore;
 use ModxMCP\Journal\Snapshot;
 use ModxMCP\Integration\GallerySubject;
 use ModxMCP\Integration\Redirector;
+use ModxMCP\Journal\Journal;
 use ModxMCP\Kind\RedirectKind;
 use ModxMCP\Journal\Subjects;
 use ModxMCP\Journal\Undo;
@@ -26,7 +27,8 @@ final class UndoAction extends WriteAction {
             . 'says: restore (back to its earlier state), recreate (a deleted object returns with its id) or remove '
             . '(an object that was created is removed). An object changed since (e.g. by a person in the manager) is a '
             . 'conflict and stops the undo unless force:true. Selecting by last / this_session / to_checkpoint skips '
-            . 'changesets already undone, undos themselves and records that restore nothing (installed packages). The undo is itself a changeset; to re-apply, undo it '
+            . 'changesets already undone, undos themselves and records that restore nothing (installed packages). '
+            . 'Session and checkpoint selections allow at most ' . Journal::UNDO_SELECTION_LIMIT . ' matching changesets. The undo is itself a changeset; to re-apply, undo it '
             . 'by its changeset_id. To get rid of objects created in this session, undo is the cleanest way.';
     }
 
@@ -65,11 +67,15 @@ final class UndoAction extends WriteAction {
         } elseif (isset($args['last'])) {
             $changesets = $journal->changesets($open + array('source' => 'mcp'), $args['last']);
         } elseif (!empty($args['this_session'])) {
-            $changesets = $journal->changesets($open + array('session_id' => (string) $context->sessionId), 500);
+            $changesets = $journal->undoCandidates($open + array('session_id' => (string) $context->sessionId));
         } else {
             $checkpoint = $journal->checkpoint($args['to_checkpoint']);
             if (!$checkpoint) { throw new ApiException('not_found', "No checkpoint {$args['to_checkpoint']}."); }
-            $changesets = $journal->changesets($open + array('source' => 'mcp', 'after_id' => $checkpoint['last_changeset_id']), 500);
+            $changesets = $journal->undoCandidates($open + array('source' => 'mcp', 'after_id' => $checkpoint['last_changeset_id']));
+        }
+        if (count($changesets) > Journal::UNDO_SELECTION_LIMIT) {
+            $limit = Journal::UNDO_SELECTION_LIMIT;
+            throw new ApiException('validation_failed', "More than {$limit} changesets match. Nothing was undone. Select individual changesets by ID (changeset_id).", array('limit' => $limit));
         }
         $ids = array_column($changesets, 'id');
         if (!$ids) {
