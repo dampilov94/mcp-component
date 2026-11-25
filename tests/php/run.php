@@ -8114,6 +8114,44 @@ $e = throws('drafts: the manager gets the API\'s refusals', ApiException::class,
 check('drafts: applying a page without a draft is validation_failed', $e && $e->errorCode === 'validation_failed');
 check('drafts: no stale link or archive row of an open draft remains', $dCount('drafts') === 0 && $dCount('draft_archive', 'draft_id = ?', array($dBDraft)) === 1);
 
+// Archive pruning uses the journal itself, even beyond its maximum page size.
+list($draftArchiveSite, $draftArchiveActor) = $retentionSite();
+$draftArchiveStore = new DraftStore($draftArchiveSite);
+$draftArchiveJournal = $draftArchiveActor->journal();
+$expiredOriginal = $call($draftArchiveActor, 'create', array('kind' => 'resource', 'fields' => array('pagetitle' => 'Expired original')))['id'];
+$retainedOriginal = $call($draftArchiveActor, 'create', array('kind' => 'resource', 'fields' => array('pagetitle' => 'Retained original')))['id'];
+$expiredDraft = $dInvoke($draftArchiveActor, 'create_draft', $expiredOriginal)['draft_id'];
+$retainedDraft = $dInvoke($draftArchiveActor, 'create_draft', $retainedOriginal);
+$retainedDraftId = $retainedDraft['draft_id'];
+$retainedRevision = $call($draftArchiveActor, 'get', array('kind' => 'resource', 'id' => $retainedDraftId))['revision'];
+$expiredDiscard = $dInvoke($draftArchiveActor, 'discard_draft', $expiredDraft, array('confirm' => true))['changeset_id'];
+$retainedDiscard = $dInvoke($draftArchiveActor, 'discard_draft', $retainedDraftId, array('confirm' => true))['changeset_id'];
+$archiveInsert = $draftArchiveSite->pdo->prepare(
+    'INSERT INTO modx_modxmcp_draft_archive (changeset_id, draft_id, original_id, created_at, base_revision) VALUES (?, ?, ?, ?, ?)'
+);
+$archiveTime = time();
+for ($i = 0; $i < 500; $i++) {
+    $laterChangeset = $draftArchiveJournal->commit(array('source' => 'mcp', 'tool' => 'draft_archive_fixture'), array());
+    $archiveInsert->execute(array($laterChangeset, 10000 + $i, $retainedOriginal, $archiveTime, $retainedDraft['base_revision']));
+}
+$archiveIds = static function () use ($draftArchiveSite) {
+    return array_map('intval', $draftArchiveSite->pdo->query('SELECT DISTINCT changeset_id FROM modx_modxmcp_draft_archive ORDER BY changeset_id')->fetchAll(PDO::FETCH_COLUMN));
+};
+$archiveBefore = $archiveIds();
+$expiredRemoved = $draftArchiveJournal->deleteChangesets(array($expiredDiscard));
+check('draft archive: fixture has an expired deletion and 501 retained changesets',
+    count($archiveBefore) === 502 && $archiveBefore[0] === $expiredDiscard && $archiveBefore[1] === $retainedDiscard
+    && $expiredRemoved === 1);
+$draftArchiveStore->reconcile($draftArchiveActor);
+check('draft archive: cleanup removes only the deleted changeset link', $archiveIds() === array_slice($archiveBefore, 1));
+$retainedUndo = $call($draftArchiveActor, 'undo', array('changeset_id' => $retainedDiscard, 'confirm' => true));
+$restoredDraft = $call($draftArchiveActor, 'get', array('kind' => 'resource', 'id' => $retainedDraftId));
+$restoredDraftLink = $draftArchiveStore->ofDraft($retainedDraftId);
+check('draft archive: undo restores the oldest retained draft and its link',
+    $retainedUndo['performed'] && $restoredDraft['revision'] === $retainedRevision && ($restoredDraft['draft_of'] ?? null) === $retainedOriginal
+    && $restoredDraftLink['base_revision'] === $retainedDraft['base_revision'] && $archiveIds() === array_slice($archiveBefore, 2)
+    && $draftArchiveSite->row('modResource', $expiredDraft) === null);
+
 // Publication checks use the resulting resource state, including fields omitted from the request.
 $dpOriginal = $call($dDev, 'create', array('kind' => 'resource', 'fields' => array('pagetitle' => 'Draft publication original', 'template' => 2)))['id'];
 $dpOrdinary = $call($dDev, 'create', array('kind' => 'resource', 'fields' => array('pagetitle' => 'Ordinary page')))['id'];

@@ -16,3 +16,19 @@ spec sections 8 and 10, `DraftStore::reconcile`, and `Journal` pagination and re
 
 The architect will check the cleanup and undo on isolated native MODX with MariaDB,
 verify the normal draft flow on fordev and update the changelog.
+
+## Report
+
+Based on `main` at `b93c370`.
+
+- `DraftStore.php` removes orphaned archive rows with a correlated delete against
+  the prefixed changeset table. Archive cleanup checks existence without journal
+  pagination.
+- The isolated fake MODX/SQLite fixture archives two real draft discards and seeds
+  500 later archived IDs. It removes one changeset from the journal, checks the
+  complete set of retained links and confirms undo restores the oldest retained
+  draft, its original revision and its link.
+- The architect confirmed the cleanup and the oldest retained draft undo on MODX
+  2.8.8 with MariaDB.
+- `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6279 PHP checks and
+  43 Node tests.
