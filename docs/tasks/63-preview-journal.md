@@ -35,3 +35,14 @@ Based on `main` at `a170ef1`.
   content. Native MODX behavior is covered by the architect's stand verification.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6264 PHP checks and
   43 Node tests.
+
+## Review
+
+- On native MODX 2.8.8, a direct edit of harmless fixture content changed the live file
+  revision. Both preview modes and a rejected stale-revision preview left its bytes,
+  journal and blobs untouched. Confirmation recorded the external change separately, and
+  undo restored the version present before the MCP edit.
+- Deployed the eleven files from `8f159ef` to fordev, verified their hashes and saved
+  originals in `.local/fordev-before-8f159ef/`. The API served the updated guide. A dry
+  edit kept the revision and history intact, confirmation added one changeset, and session
+  undo removed the temporary chunk.
