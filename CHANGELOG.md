@@ -263,6 +263,8 @@ After alpha3:
   changeset, after a plan; references that cannot be rewritten safely are listed for manual work.
 
 - Require an `admin` token for read-only SQL via `modx_query_db`, in addition to the site setting.
+- Keep linked page drafts unpublished and unscheduled in resource updates, bulk operations
+  and explicit undo. Use `apply_draft` to transfer approved edits to the original page.
 
 Stage 7 — manager:
 
