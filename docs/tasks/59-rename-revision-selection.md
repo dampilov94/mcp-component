@@ -31,3 +31,11 @@ Based on `main` at `a579725`.
   a successful forced rename and undo. Native processor behavior is part of the stand check.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6230 PHP checks and
   43 Node tests.
+
+## Review
+
+- Deployed four files from `0c7db60` to fordev and verified their hashes. Backups are in
+  `.local/fordev-before-0c7db60/`.
+- The fordev API refused a map with an extra temporary chunk and preserved the revisions,
+  source name, reference text and session history. It accepted the exact map and rewrote
+  the reference. Session undo removed all three temporary chunks.
