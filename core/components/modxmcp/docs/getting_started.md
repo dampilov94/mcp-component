@@ -318,9 +318,10 @@ newly protected key can prevent restoration. Create and manage definitions in Cl
   records one changeset, and one `modx_undo` reverts it. A static element keeps its file name, and
   TV values on pages stay with their IDs.
 - `modx_replace {find, replacement, dry_run: true}` shows what would change and returns
-  `revisions`; call it again with `expected_revisions: <that map>` to apply. Everything is
-  one changeset: if any object changed in between or the result would break PHP, nothing
-  is written.
+  `revisions`. The plan skips static files outside the permitted roots or protected from
+  writes and reports them in a warning. Call it again with `expected_revisions: <that map>`
+  to apply one changeset. If an object changed, a selected file is protected or the result
+  would break PHP, the entire batch is refused before saving.
 
 ## Checking the result
 
