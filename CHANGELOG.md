@@ -276,6 +276,8 @@ After alpha3:
   Keep manager locks on the draft for discard and on both resources for apply.
 - Skip protected static files in `modx_replace` plans and check write policy before applying
   any replacement in the batch.
+- Keep `dry_run` and `plan_only` out of the change journal, including when an object or file
+  was edited outside MCP. Actual writes still record external changes.
 
 Stage 7 — manager:
 

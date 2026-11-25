@@ -56,7 +56,7 @@ final class DeletePathAction extends FileWriteAction {
             if ($isDir) { self::removeEmptyTree($path); }
             FileSubject::pruneEmptyDirectories(dirname($path), $root->path);
             return array('result' => array(), 'summary' => "delete {$relative}" . ($isDir ? ' (' . count($files) . ' files)' : ''));
-        });
+        }, $dry);
         if ($dry) { return $this->plan($context, $result); }
         return $this->filesWritten($info);
     }

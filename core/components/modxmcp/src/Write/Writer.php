@@ -7,12 +7,12 @@ use ModxMCP\Context;
 final class Writer {
     /**
      * @param callable $body function (Transaction $tx): array — returns
-     *        ['result' => array, 'summary' => string, 'undoes' => int[]?, 'informational' => bool?]. A body that only
-     *        plans (dry run) simply changes nothing; then no changeset is recorded.
+     *        ['result' => array, 'summary' => string, 'undoes' => int[]?, 'informational' => bool?].
+     * @param bool $preview the body only inspects the locked state
      * @return array [result, commit info]
      */
-    public static function run(Context $context, $tool, callable $body) {
-        $tx = new Transaction($context, $tool);
+    public static function run(Context $context, $tool, callable $body, bool $preview = false) {
+        $tx = new Transaction($context, $tool, $preview);
         $outer = $context->transaction;
         $context->transaction = $tx;
         try {

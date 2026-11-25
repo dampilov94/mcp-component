@@ -233,7 +233,8 @@ Rules that keep a live site safe:
   the write is refused with `revision_conflict` and tells you when and by whom. Read the
   object again and apply your change to the current state; never overwrite blindly.
 - **Use `dry_run: true`** before a delete or a risky change: it validates everything and
-  reports what would change without changing anything.
+  reports what would change. Previews, including those made with a plan-only token, leave
+  the objects and change journal untouched. The next write can record outside edits.
 - **A page that a person has open in the manager is not written over.** The write is refused
   with `locked` and `details.reason: "open_in_manager"` (with the user), because their next
   save would overwrite your change. Ask them to close it; `force: true` writes anyway.

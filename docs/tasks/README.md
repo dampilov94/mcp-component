@@ -99,7 +99,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 60 | [Preserve chunk links during snippet rename](60-snippet-rename-tv-options.md) | `task/60-snippet-rename-tv-options` | merged |
 | 61 | [Honor draft manager lock settings](61-draft-manager-locks.md) | `task/61-draft-manager-locks` | merged |
 | 62 | [Keep protected static elements out of replace plans](62-replace-static-path-plan.md) | `task/62-replace-static-path-plan` | merged |
-| 63 | [Keep write previews out of the change journal](63-preview-journal.md) | `task/63-preview-journal` | specified |
+| 63 | [Keep write previews out of the change journal](63-preview-journal.md) | `task/63-preview-journal` | merged |
 
 ## Doing several briefs in a row
 
@@ -166,6 +166,10 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 63 is merged locally. fordev has the eleven files from `8f159ef`, with originals in
+  `.local/fordev-before-8f159ef/`. Preview, confirmation and fixture cleanup passed there.
+  Native MODX 2.8.8 confirmed isolated external-change recording and byte-preserving undo.
+  PHP 7.4.33 passed 6264 PHP checks and 43 Node tests.
 - Task 62 is merged locally. fordev has the two files from `49f4fce`, with originals in
   `.local/fordev-before-49f4fce/`. The MCP preview, replacement, undo and fixture cleanup
   passed. Native MODX 2.8.8 verified static file exclusion and byte-preserving undo.

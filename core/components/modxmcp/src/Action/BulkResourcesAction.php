@@ -121,7 +121,7 @@ final class BulkResourcesAction extends WriteAction {
                 Objects::save($context, $tx, $kind, $id, array('published' => 1), array());
             }
             return array('result' => $plan, 'summary' => "{$operation} " . count($ids) . ' resources');
-        });
+        }, $dry);
 
         if ($dry) {
             return $this->plan($context, array('operation' => $operation, 'count' => count($result), 'objects' => $result, 'reversible' => true));
