@@ -97,6 +97,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 58 | [Refuse oversized undo selections](58-undo-selection-limit.md) | `task/58-undo-selection-limit` | merged |
 | 59 | [Match rename revisions to the current plan](59-rename-revision-selection.md) | `task/59-rename-revision-selection` | merged |
 | 60 | [Preserve chunk links during snippet rename](60-snippet-rename-tv-options.md) | `task/60-snippet-rename-tv-options` | merged |
+| 61 | [Honor draft manager lock settings](61-draft-manager-locks.md) | `task/61-draft-manager-locks` | specified |
 
 ## Doing several briefs in a row
 
