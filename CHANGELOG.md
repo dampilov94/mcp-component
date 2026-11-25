@@ -272,6 +272,8 @@ After alpha3:
 - Require the exact planned revision keys when confirming `rename` and reject extra keys
   before locking objects or touching the journal.
 - Preserve chunk references in TV input options when renaming a snippet with the same name.
+- Allow creating and discarding drafts while the original page is open in the manager.
+  Keep manager locks on the draft for discard and on both resources for apply.
 
 Stage 7 — manager:
 
