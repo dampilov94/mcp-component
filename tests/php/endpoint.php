@@ -84,6 +84,7 @@ if (PHP_SAPI === 'cli') {
     $store = new \ModxMCP\Auth\TokenStore($modx);
     $tokens = array(
         'admin'   => $store->create('admin', 'admin'),
+        'develop' => $store->create('developer', 'develop'),
         'read'    => $store->create('reader', 'read'),
         'draft'   => $store->create('draft editor', 'draft_only'),
         'revoked' => $store->create('revoked', 'admin'),

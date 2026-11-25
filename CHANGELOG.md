@@ -262,6 +262,8 @@ After alpha3:
   parameters, `@CHUNK`, default properties, MIGX fields, TV placeholders in linked elements) in one
   changeset, after a plan; references that cannot be rewritten safely are listed for manual work.
 
+- Require an `admin` token for read-only SQL via `modx_query_db`, in addition to the site setting.
+
 Stage 7 — manager:
 
 - History page (Components > modxMCP > История): everything recorded in the journal with source,

@@ -4137,17 +4137,16 @@ check('escape: with both on the admin sees 39 tools, the two after uninstall_pac
     && array_search('modx_query_db', array_keys($xTools), true) === array_search('modx_run_processor', array_keys($xTools), true) + 1);
 check('escape: run_processor is an admin, destructive, irreversible tool of the maintenance group', $xTools['modx_run_processor']['effect'] === array('read_only' => false, 'destructive' => true, 'reversible' => false, 'open_world' => false)
     && $xTools['modx_run_processor']['scope'] === 'admin' && $xTools['modx_run_processor']['group'] === 'maintenance');
-check('escape: query_db is a read-only develop tool of the maintenance group', $xTools['modx_query_db']['effect']['read_only'] === true && $xTools['modx_query_db']['effect']['destructive'] === false
-    && $xTools['modx_query_db']['scope'] === 'develop' && $xTools['modx_query_db']['group'] === 'maintenance');
+check('escape: query_db is a read-only admin tool of the maintenance group', $xTools['modx_query_db']['effect']['read_only'] === true && $xTools['modx_query_db']['effect']['destructive'] === false
+    && $xTools['modx_query_db']['scope'] === 'admin' && $xTools['modx_query_db']['group'] === 'maintenance');
 foreach (array('read', 'content', 'develop') as $xScope) {
     $e = throws("escape: {$xScope} token, run_processor", ApiException::class, function () use ($call, $xActor, $xScope) { $call($xActor($xScope), 'run_processor', array('processor' => 'resource/getlist', 'confirm' => true)); });
     check("escape: {$xScope} token cannot run_processor and does not see it", $e && $e->errorCode === 'forbidden_scope' && !in_array('modx_run_processor', array_column(Manifest::tools($xActor($xScope)), 'name'), true));
 }
-foreach (array('read', 'content') as $xScope) {
+foreach (array('read', 'content', 'develop') as $xScope) {
     $e = throws("escape: {$xScope} token, query_db", ApiException::class, function () use ($call, $xActor, $xScope) { $call($xActor($xScope), 'query_db', array('sql' => 'SELECT 1')); });
     check("escape: {$xScope} token cannot query_db and does not see it", $e && $e->errorCode === 'forbidden_scope' && !in_array('modx_query_db', array_column(Manifest::tools($xActor($xScope)), 'name'), true));
 }
-check('escape: the develop token sees query_db and not run_processor', in_array('modx_query_db', array_column(Manifest::tools($xActor('develop')), 'name'), true));
 
 // ---- run_processor: the path ----
 foreach (array('Resource/GetList', 'resource/GETLIST', '/resource/getlist', 'resource/getlist/', 'resource//getlist', 'security//user/create', 'resource/../security/user/update', '../resource/getlist', './resource/getlist',
@@ -4308,11 +4307,10 @@ foreach (array('items' => 'CREATE TABLE modx_test_items (id INTEGER PRIMARY KEY,
 $xSite->pdo->exec("INSERT INTO modx_test_items (id, name, body) VALUES (1, 'один', 'a'), (2, 'two', 'b'), (3, 'three', 'c'), (4, 'four', 'd'), (5, 'five', 'e')");
 $xSite->pdo->exec("INSERT INTO modx_users VALUES (1, 'admin', 'secret-hash')");
 $xSite->pdo->exec("INSERT INTO modx_modxmcp_tokens (id, label, prefix, hash, scope) VALUES (1, 'x', 'mcp_x', 'tokenhash', 'admin')");
-$xDev = $xActor('develop');
 // PDO SQLite before PHP 8.1 returns numbers as strings (MySQL does the same with emulated prepares): cells are compared loosely.
 $xSql = function (Context $c, $sql, array $more = array()) use ($call) { return $call($c, 'query_db', array('sql' => $sql) + $more); };
-$xQuery = function ($label, $sql, $code = 'validation_failed', $actor = null) use ($xSql, $xDev) {
-    $actor = $actor ?: $xDev;
+$xQuery = function ($label, $sql, $code = 'validation_failed', $actor = null) use ($xSql, $xAdmin) {
+    $actor = $actor ?: $xAdmin;
     $e = throws("query_db: {$label}", ApiException::class, function () use ($xSql, $actor, $sql) { $xSql($actor, $sql); });
     check("query_db: {$label} is {$code}", $e && $e->errorCode === $code);
 };
@@ -4358,7 +4356,7 @@ $xFine = array(
     'a string with the string looking like a table' => array("SELECT 'modx_users' AS s", array('modx_users')),
 );
 foreach ($xFine as $xLabel => $xCase) {
-    $xResult = $xSql($xDev, $xCase[0]);
+    $xResult = $xSql($xAdmin, $xCase[0]);
     check("query_db: {$xLabel} runs", $xResult['rows'] == array($xCase[1]) && $xResult['returned'] === 1 && $xResult['truncated'] === false);
 }
 check('query_db: a hash comment after the statement passes the guard (MySQL comment)', count(QueryDbAction::guard("SELECT 1 AS a # trailing; DELETE\n", 'modx_', false)) === 4);
@@ -4382,15 +4380,17 @@ foreach ($xTables as $xTable) {
         "SELECT * FROM {$xTable}", "select 1 from {$xTable}", "SELECT * FROM modx_test_items JOIN {$xTable} ON 1", "SELECT * FROM modx_test_items JOIN /* c */ {$xTable} ON 1", "SELECT * FROM (SELECT * FROM {$xTable}) AS t",
         "SELECT * FROM modx_test_items WHERE id IN (SELECT id FROM {$xTable})", "WITH x AS (SELECT * FROM {$xTable}) SELECT * FROM x", "SELECT 1 UNION SELECT 1 FROM {$xTable}", "SELECT (SELECT COUNT(*) FROM {$xTable}) AS n",
         "SELECT *\nFROM\n{$xTable}\n",
-    ) as $xText) { $xQuery("below admin, {$xText}", $xText, 'forbidden_scope'); }
+    ) as $xText) {
+        $e = throws("query_db: below-admin guard, {$xText}", ApiException::class, function () use ($xText) { QueryDbAction::guard($xText, 'modx_', false); });
+        check('query_db: the below-admin SQL guard refuses the table', $e && $e->errorCode === 'forbidden_scope');
+    }
 }
-foreach (array('read', 'content') as $xScope) { $xQuery("{$xScope} token", 'SELECT 1', 'forbidden_scope', $xActor($xScope)); }
 $xQuery('an alias named like a credential table', 'SELECT name AS users FROM modx_test_items', 'forbidden_scope');
 $e = throws('query_db: custom prefix', ApiException::class, function () { QueryDbAction::guard('SELECT * FROM site_users', 'site_', false); });
 check('query_db: a custom table prefix is recognised', $e && $e->errorCode === 'forbidden_scope');
 $e = throws('query_db: custom prefix of the token table', ApiException::class, function () { QueryDbAction::guard('SELECT * FROM site_modxmcp_tokens', 'site_', true); });
 check('query_db: the token table with a custom prefix is refused for an admin', $e && $e->errorCode === 'forbidden_scope');
-$e = throws('query_db: the {prefix} placeholder', ApiException::class, function () use ($xSql, $xDev) { $xSql($xDev, 'SELECT * FROM {prefix}users'); });
+$e = throws('query_db: the {prefix} placeholder', ApiException::class, function () use ($xSql, $xAdmin) { $xSql($xAdmin, 'SELECT * FROM {prefix}users'); });
 check('query_db: {prefix}users is refused like modx_users', $e && $e->errorCode === 'forbidden_scope');
 $e = throws('query_db: the {prefix} placeholder, tokens', ApiException::class, function () use ($xSql, $xAdmin) { $xSql($xAdmin, 'SELECT hash FROM `{prefix}modxmcp_tokens`'); });
 check('query_db: {prefix}modxmcp_tokens is refused for an admin', $e && $e->errorCode === 'forbidden_scope' && strpos($e->getMessage(), 'no token may query it') !== false);
@@ -4409,58 +4409,58 @@ $xTokens = $xSite->pdo->query('SELECT COUNT(*) FROM modx_modxmcp_tokens')->fetch
 check('query_db: nothing in this section touched the token table', (int) $xTokens === 1);
 
 // ---- query_db: results ----
-$xAll = $xSql($xDev, 'SELECT id, name FROM {prefix}test_items ORDER BY id');
+$xAll = $xSql($xAdmin, 'SELECT id, name FROM {prefix}test_items ORDER BY id');
 check('query_db: {prefix}, columns, rows as lists, counts', $xAll['columns'] === array('id', 'name') && $xAll['rows'] == array(array(1, 'один'), array(2, 'two'), array(3, 'three'), array(4, 'four'), array(5, 'five'))
     && $xAll['returned'] === 5 && $xAll['truncated'] === false && is_int($xAll['time_ms']) && $xAll['time_ms'] >= 0);
-check('query_db: the same query with the prefix written out', $xSql($xDev, 'SELECT id, name FROM modx_test_items ORDER BY id')['rows'] == $xAll['rows']);
-$xWith = $xSql($xDev, 'WITH t AS (SELECT id, name FROM {prefix}test_items WHERE id > 3) SELECT name FROM t ORDER BY id');
+check('query_db: the same query with the prefix written out', $xSql($xAdmin, 'SELECT id, name FROM modx_test_items ORDER BY id')['rows'] == $xAll['rows']);
+$xWith = $xSql($xAdmin, 'WITH t AS (SELECT id, name FROM {prefix}test_items WHERE id > 3) SELECT name FROM t ORDER BY id');
 check('query_db: WITH ... SELECT works', $xWith['rows'] == array(array('four'), array('five')) && $xWith['columns'] === array('name'));
-$xParams = $xSql($xDev, 'SELECT ? AS a, ? AS b, ? AS c, ? AS d, ? AS e', array('params' => array('текст', 5, true, null, 1.5)));
+$xParams = $xSql($xAdmin, 'SELECT ? AS a, ? AS b, ? AS c, ? AS d, ? AS e', array('params' => array('текст', 5, true, null, 1.5)));
 check('query_db: params of every type are bound in order', $xParams['rows'] == array(array('текст', 5, 1, null, 1.5)));
-check('query_db: params in a WHERE clause', $xSql($xDev, 'SELECT name FROM {prefix}test_items WHERE id = ? OR name = ? ORDER BY id', array('params' => array(2, 'один')))['rows'] == array(array('один'), array('two')));
-check('query_db: a ? inside a string literal is not a placeholder', $xSql($xDev, "SELECT '?' AS q, ? AS p", array('params' => array('x')))['rows'] == array(array('?', 'x')));
-check('query_db: an injection through a param stays a value', $xSql($xDev, 'SELECT ? AS v', array('params' => array("1'; DELETE FROM modx_test_items; --")))['rows'] == array(array("1'; DELETE FROM modx_test_items; --"))
+check('query_db: params in a WHERE clause', $xSql($xAdmin, 'SELECT name FROM {prefix}test_items WHERE id = ? OR name = ? ORDER BY id', array('params' => array(2, 'один')))['rows'] == array(array('один'), array('two')));
+check('query_db: a ? inside a string literal is not a placeholder', $xSql($xAdmin, "SELECT '?' AS q, ? AS p", array('params' => array('x')))['rows'] == array(array('?', 'x')));
+check('query_db: an injection through a param stays a value', $xSql($xAdmin, 'SELECT ? AS v', array('params' => array("1'; DELETE FROM modx_test_items; --")))['rows'] == array(array("1'; DELETE FROM modx_test_items; --"))
     && (int) $xSite->pdo->query('SELECT COUNT(*) FROM modx_test_items')->fetchColumn() === 5);
-$xLimited = $xSql($xDev, 'SELECT id FROM {prefix}test_items ORDER BY id', array('limit' => 2));
+$xLimited = $xSql($xAdmin, 'SELECT id FROM {prefix}test_items ORDER BY id', array('limit' => 2));
 check('query_db: limit cuts the rows and says so', $xLimited['rows'] == array(array(1), array(2)) && $xLimited['returned'] === 2 && $xLimited['truncated'] === true);
-$xExact = $xSql($xDev, 'SELECT id FROM {prefix}test_items ORDER BY id', array('limit' => 5));
+$xExact = $xSql($xAdmin, 'SELECT id FROM {prefix}test_items ORDER BY id', array('limit' => 5));
 check('query_db: exactly limit rows is not truncated', $xExact['returned'] === 5 && $xExact['truncated'] === false);
-check('query_db: the default limit is 100', $xSql($xDev, 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 250) SELECT i FROM n')['returned'] === 100
-    && $xSql($xDev, 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 250) SELECT i FROM n')['truncated'] === true);
-check('query_db: limit 1000 is the most', $xSql($xDev, 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1500) SELECT i FROM n', array('limit' => 1000))['returned'] === 1000);
+check('query_db: the default limit is 100', $xSql($xAdmin, 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 250) SELECT i FROM n')['returned'] === 100
+    && $xSql($xAdmin, 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 250) SELECT i FROM n')['truncated'] === true);
+check('query_db: limit 1000 is the most', $xSql($xAdmin, 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1500) SELECT i FROM n', array('limit' => 1000))['returned'] === 1000);
 foreach (array(0, -1, 1001, 5000) as $xBadLimit) {
-    $e = throws("query_db: limit {$xBadLimit}", ApiException::class, function () use ($xSql, $xDev, $xBadLimit) { $xSql($xDev, 'SELECT 1', array('limit' => $xBadLimit)); });
+    $e = throws("query_db: limit {$xBadLimit}", ApiException::class, function () use ($xSql, $xAdmin, $xBadLimit) { $xSql($xAdmin, 'SELECT 1', array('limit' => $xBadLimit)); });
     check("query_db: limit {$xBadLimit} is refused", $e && $e->errorCode === 'validation_failed');
 }
-$xEmpty = $xSql($xDev, 'SELECT id, name FROM {prefix}test_items WHERE id > 99');
+$xEmpty = $xSql($xAdmin, 'SELECT id, name FROM {prefix}test_items WHERE id > 99');
 check('query_db: no rows still names the columns', $xEmpty['rows'] == array() && $xEmpty['columns'] === array('id', 'name') && $xEmpty['returned'] === 0 && $xEmpty['truncated'] === false);
-$xLong = $xSql($xDev, "SELECT ? AS ascii, ? AS cyrillic, ? AS exact, ? AS short", array('params' => array(str_repeat('a', 2001), str_repeat('я', 3000), str_repeat('я', 2000), 'ok')));
+$xLong = $xSql($xAdmin, "SELECT ? AS ascii, ? AS cyrillic, ? AS exact, ? AS short", array('params' => array(str_repeat('a', 2001), str_repeat('я', 3000), str_repeat('я', 2000), 'ok')));
 check('query_db: values longer than 2000 characters are cut with an ellipsis, counting characters', $xLong['rows'][0][0] === str_repeat('a', 2000) . '…' && $xLong['rows'][0][1] === str_repeat('я', 2000) . '…'
     && $xLong['rows'][0][2] === str_repeat('я', 2000) && $xLong['rows'][0][3] === 'ok');
-$xBinary = $xSql($xDev, "SELECT x'FFFE00' AS b, x'48656C6C6F' AS h, 'plain' AS p");
+$xBinary = $xSql($xAdmin, "SELECT x'FFFE00' AS b, x'48656C6C6F' AS h, 'plain' AS p");
 check('query_db: binary values become a marker, valid text stays', $xBinary['rows'][0][0] === '[binary 3 bytes]' && $xBinary['rows'][0][1] === 'Hello' && $xBinary['rows'][0][2] === 'plain' && is_string(json_encode($xBinary, JSON_THROW_ON_ERROR)));
 $xSite->options['modxmcp.max_response_bytes'] = 4096;
-$xBytes = $xSql($xDev, 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500) SELECT i, printf(\'%0500d\', i) AS pad FROM n', array('limit' => 500));
+$xBytes = $xSql($xAdmin, 'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500) SELECT i, printf(\'%0500d\', i) AS pad FROM n', array('limit' => 500));
 check('query_db: the rows are also bounded by half the response limit', $xBytes['truncated'] === true && $xBytes['returned'] >= 1 && $xBytes['returned'] < 500 && strlen(json_encode($xBytes['rows'])) <= 2048 + 520);
 unset($xSite->options['modxmcp.max_response_bytes']);
 
 // ---- query_db: database errors ----
 foreach (array('a missing table' => array('SELECT * FROM modx_nothing_here', 'no such table'), 'a syntax error' => array('SELECT FROM WHERE', 'syntax error'), 'a missing column' => array('SELECT nonexistent_col FROM modx_test_items', 'no such column')) as $xLabel => $xCase) {
-    $e = throws("query_db: {$xLabel}", ApiException::class, function () use ($xSql, $xDev, $xCase) { $xSql($xDev, $xCase[0]); });
+    $e = throws("query_db: {$xLabel}", ApiException::class, function () use ($xSql, $xAdmin, $xCase) { $xSql($xAdmin, $xCase[0]); });
     check("query_db: {$xLabel} is validation_failed with the driver message and no stack", $e && $e->errorCode === 'validation_failed' && strpos($e->getMessage(), 'Database error: ') === 0 && stripos($e->getMessage(), $xCase[1]) !== false
         && strpos($e->getMessage(), '#0') === false && strpos($e->getMessage(), '.php') === false);
 }
-$e = throws('query_db: too few params', ApiException::class, function () use ($xSql, $xDev) { $xSql($xDev, 'SELECT ? AS a, ? AS b', array('params' => array(1))); });
+$e = throws('query_db: too few params', ApiException::class, function () use ($xSql, $xAdmin) { $xSql($xAdmin, 'SELECT ? AS a, ? AS b', array('params' => array(1))); });
 check('query_db: too few params is validation_failed and says how many', $e && $e->errorCode === 'validation_failed' && strpos($e->getMessage(), '2 ? placeholders but params has 1 value') !== false);
-$e = throws('query_db: too many params', ApiException::class, function () use ($xSql, $xDev) { $xSql($xDev, 'SELECT ? AS a', array('params' => array(1, 2))); });
+$e = throws('query_db: too many params', ApiException::class, function () use ($xSql, $xAdmin) { $xSql($xAdmin, 'SELECT ? AS a', array('params' => array(1, 2))); });
 check('query_db: too many params is validation_failed', $e && $e->errorCode === 'validation_failed' && strpos($e->getMessage(), '1 ? placeholder but params has 2 values') !== false);
 foreach (array(array('x' => 1), 'text', array(array(1)), array(new stdClass())) as $xBadParams) {
-    $e = throws('query_db: params of a wrong shape', ApiException::class, function () use ($xSql, $xDev, $xBadParams) { $xSql($xDev, 'SELECT ?', array('params' => $xBadParams)); });
+    $e = throws('query_db: params of a wrong shape', ApiException::class, function () use ($xSql, $xAdmin, $xBadParams) { $xSql($xAdmin, 'SELECT ?', array('params' => $xBadParams)); });
     check('query_db: params of a wrong shape are refused', $e && $e->errorCode === 'validation_failed');
 }
 check('query_db: the site is as it was after every refused and failed query', (int) $xSite->pdo->query('SELECT COUNT(*) FROM modx_test_items')->fetchColumn() === 5 && $xSite->pdo->query('SELECT name FROM modx_test_items WHERE id = 1')->fetchColumn() === 'один');
 $xSite->options['table_prefix'] = 'we ird';
-$e = throws('query_db: an unusual prefix', ApiException::class, function () use ($xSql, $xDev) { $xSql($xDev, 'SELECT 1'); });
+$e = throws('query_db: an unusual prefix', ApiException::class, function () use ($xSql, $xAdmin) { $xSql($xAdmin, 'SELECT 1'); });
 check('query_db: a table prefix with unusual characters is refused', $e && $e->errorCode === 'validation_failed');
 $xSite->options['table_prefix'] = 'modx_';
 $xSite->options['modxmcp.allow_query_db'] = false;
