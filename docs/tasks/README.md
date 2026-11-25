@@ -94,6 +94,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 55 | [Restrict raw SQL to admin tokens](55-query-db-admin.md) | `task/55-query-db-admin` | merged |
 | 56 | [Keep linked page drafts unpublished](56-draft-publication.md) | `task/56-draft-publication` | merged |
 | 57 | [Preserve source lines in combined line edits](57-line-edit-order.md) | `task/57-line-edit-order` | merged |
+| 58 | [Refuse oversized undo selections](58-undo-selection-limit.md) | `task/58-undo-selection-limit` | specified |
 
 ## Doing several briefs in a row
 
