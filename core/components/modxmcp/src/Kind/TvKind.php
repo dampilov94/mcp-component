@@ -40,7 +40,7 @@ final class TvKind extends Kind {
             'input_properties' => array('type' => 'object', 'json' => true,
                 'description' => 'Options of the input type as {name: value}, e.g. {"configs": "gallery"} binds a MIGX TV to its configuration. Writing replaces the map.'),
             'output_properties' => array('type' => 'object', 'json' => true,
-                'description' => 'Options of the output type (display) as {name: value}, e.g. {"w": 200} for an image output. Writing replaces the map.'),
+                'description' => 'Options of the output type (display) as {name: value}, e.g. {"alttext": "Thumbnail"} for an image output. Writing replaces the map.'),
         );
     }
 

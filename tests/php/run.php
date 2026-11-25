@@ -1206,7 +1206,7 @@ $invokeNoop = $call($invokeFixtureContext, 'invoke', array('kind' => 'invoke_fix
 check('invoke: no-op returns current revision', $invokeNoop['changeset_id'] === null && $invokeNoop['changed'] === array()
     && $invokeNoop['revision'] === ModxMCP\Journal\Snapshot::revision($noOpState));
 
-// TV input operations preserve the legacy recommendation data, including Cyrillic matching.
+// TV input operations describe supported options and preserve recommendation data, including Cyrillic matching.
 $tvRuntime = new class extends modX {
     public $inputEvent = array();
     public function invokeEvent($name, array $params = array()) {
@@ -1219,8 +1219,14 @@ $tvRuntime = new class extends modX {
 };
 $tvRead = new Context($tvRuntime, array('scope' => 'read') + $dev->token, $dev->corePath, function () {});
 $types = $call($tvRead, 'invoke', array('kind' => 'tv', 'op' => 'list_input_types'));
-check('tv inputs: core and empty custom match legacy values', count($types['core']) === 20 && $types['custom'] === array()
-    && $types['core']['image'] === array('label' => 'Image', 'use' => 'pick/upload an image', 'requires' => array('Set the media source in the MODX manager.')));
+check('tv inputs: core types and empty custom list', count($types['core']) === 20 && $types['custom'] === array());
+$tvMediaHint = array('Set the media source per context in relations.media_sources, e.g. {"web": 2}.');
+check('tv inputs: image and file requirements show the media source relation',
+    $types['core']['image'] === array('label' => 'Image', 'use' => 'pick/upload an image', 'requires' => $tvMediaHint)
+    && $types['core']['file'] === array('label' => 'File', 'use' => 'pick/upload a file', 'requires' => $tvMediaHint));
+check('tv inputs: number and date requirements use the core option names',
+    $types['core']['number']['requires'] === array('Optional fields.input_properties.minValue and maxValue.')
+    && $types['core']['date']['requires'] === array('Optional fields.input_properties.minDateValue and maxDateValue (manager date format).'));
 $imageSuggestion = $call($tvRead, 'invoke', array('kind' => 'tv', 'op' => 'suggest_type', 'args' => array('description' => 'IMAGE PHOTO')));
 check('tv inputs: ranked image suggestion exact values', $imageSuggestion['description'] === 'IMAGE PHOTO' && $imageSuggestion['recommended'] === 'image'
     && $imageSuggestion['candidates'] === array(array('type' => 'image', 'why' => 'a single image', 'score' => 2, 'matched' => array('image', 'photo'), 'order' => 1))
@@ -1248,7 +1254,12 @@ foreach (array(array(), array('description' => 7), array('description' => ' '), 
 $e = throws('tv inputs: object reference forbidden', ApiException::class, function () use ($call, $tvRead) { $call($tvRead, 'invoke', array('kind' => 'tv', 'id' => 1, 'op' => 'list_input_types')); });
 check('tv inputs: object-less validation', $e && $e->errorCode === 'validation_failed');
 $tvHelp = $call($dev, 'help', array('topic' => 'tv_input_types'))['content'];
-check('tv inputs: help is rewritten', strpos($tvHelp, 'modx_invoke') !== false);
+check('tv inputs: help explains option maps and media source updates',
+    strpos($tvHelp, 'modx_invoke') !== false && strpos($tvHelp, 'fields.input_properties') !== false
+    && strpos($tvHelp, 'fields.output_properties') !== false && strpos($tvHelp, '{"alttext": "Thumbnail"}') !== false
+    && strpos($tvHelp, 'A nonempty map replaces') !== false
+    && strpos($tvHelp, 'relations.media_sources') !== false && strpos($tvHelp, '{"web": 2, "shop": null}') !== false
+    && strpos($tvHelp, 'input_properties.parents') !== false);
 foreach (array('modx_suggest_tv_type', 'modx_list_tv_input_types', 'modx_get_element', 'modx_update_element', 'modx_create_element', 'modx_get_resource_tvs') as $legacyName) {
     check('tv inputs: no legacy help tool ' . $legacyName, strpos($tvHelp, $legacyName) === false);
 }
