@@ -310,8 +310,9 @@ newly protected key can prevent restoration. Create and manage definitions in Cl
   plugins (add `kinds: ["resource"]` for page content). Returns line numbers you can use
   with `modx_view_code` and `modx_edit_code`.
 - `modx_find_usages {kind, id|name}` — where a chunk, snippet, TV, template, category or
-  page is used. Run it before renaming or deleting. Matching is textual: a name built at
-  run time is not found.
+  page is used. Run it before renaming or deleting. It checks active code references and
+  links stored in element properties, TV options and supported integrations. It can miss
+  names built at run time.
 - `modx_invoke {kind: "chunk"|"snippet"|"tv", id, op: "rename", args: {new_name}}` renames an element
   together with its exact references (tags, template parameters, Fenom and PHP calls, default
   properties, MIGX). Without `confirm` it returns the plan: per object the lines with the old and
