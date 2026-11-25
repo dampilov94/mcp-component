@@ -26,3 +26,12 @@ Based on `main` at `e890e97`.
   Native MODX storage is covered by the architect's stand check.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6232 PHP checks and
   43 Node tests.
+
+## Review
+
+- Deployed `Rename.php` from `74728bd` to fordev and verified the hash. The original is
+  in `.local/fordev-before-74728bd/`.
+- The fordev plan listed the snippet and its caller. Confirmation rewrote the snippet
+  call while preserving the same-named chunk, the chunk tag and direct and nested TV
+  input options. Undo restored the call and the original name. Session undo removed all
+  four temporary objects.
