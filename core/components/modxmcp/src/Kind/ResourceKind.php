@@ -268,7 +268,19 @@ final class ResourceKind extends Kind {
     }
 
     public function assertUpdatable(\modX $modx, $object, array $columns) {
-        if ($columns) { ProductDraft::assertUpdate($modx, $object, $columns); }
+        $link = (new DraftStore($modx))->ofDraft((int) $object->get('id'));
+        if (!$link) { return; }
+        if (ProductDraft::isLink($link)) {
+            if ($columns) { ProductDraft::assertUpdate($modx, $object, $columns, $link); }
+            return;
+        }
+        if (Drafts::isPublishedOrScheduled($columns + array(
+            'published' => $object->get('published'),
+            'pub_date' => $object->get('pub_date'),
+            'unpub_date' => $object->get('unpub_date'),
+        ))) {
+            throw new ApiException('validation_failed', Drafts::PUBLICATION_ERROR);
+        }
     }
 
     /** A page with an open draft, or a draft, is not deleted through the generic tools: the draft would be left behind or lost. */

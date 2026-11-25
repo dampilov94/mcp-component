@@ -62,6 +62,7 @@ final class BulkResourcesAction extends WriteAction {
 
         list($result, $info) = Writer::run($context, $this->name(), function ($tx) use ($context, $modx, $kind, $operation, $ids, $args, $dry) {
             $plan = array();
+            $publish = array();
             // All of it or none: one resource that a person has open stops the whole operation, naming every such resource.
             $open = array();
             if (!$dry) {
@@ -95,7 +96,9 @@ final class BulkResourcesAction extends WriteAction {
                     case 'move':         $columns = array('parent' => $args['parent']); break;
                     case 'reorder':      $columns = array('menuindex' => $position); break;
                 }
-                if ($dry && $columns) { $kind->assertUpdatable($modx, Objects::resolveKey($context, $kind, $id), $columns); }
+                if ($columns && ($dry || $operation === 'publish')) {
+                    $kind->assertUpdatable($modx, Objects::resolveKey($context, $kind, $id), $columns);
+                }
                 $would = array();
                 foreach ($columns as $column => $value) {
                     if ((string) $fields[$column] !== (string) $value) { $would[] = $column; }
@@ -104,13 +107,18 @@ final class BulkResourcesAction extends WriteAction {
                 if ($operation === 'undelete' && $fields['deleted'] === '1') { $would[] = 'deleted'; }
                 $plan[] = array('id' => $id, 'pagetitle' => $fields['pagetitle'], 'would_change' => $would) + ($dry ? Objects::openPlan($context, $kind, $id) : array());
                 if ($dry || !$would) { continue; }
-
                 if ($operation === 'delete' || $operation === 'undelete') {
                     foreach ($kind->alsoAffected($modx, $id, array(), $operation) as $other) { $tx->touch($kind, $other); }
                     Objects::process($modx, 'resource/' . $operation, array('id' => $id));
+                } elseif ($operation === 'publish') {
+                    $publish[] = $id;
                 } else {
                     Objects::save($context, $tx, $kind, $id, $columns, array());
                 }
+            }
+            // Check every candidate before any update processor publishes a page.
+            foreach ($publish as $id) {
+                Objects::save($context, $tx, $kind, $id, array('published' => 1), array());
             }
             return array('result' => $plan, 'summary' => "{$operation} " . count($ids) . ' resources');
         });

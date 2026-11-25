@@ -7627,7 +7627,7 @@ $dInvoke($dDev, 'discard_draft', 900, array('confirm' => true));
 
 // editing the draft: the live page is not touched
 $call($dDev, 'update', array('kind' => 'resource', 'id' => $dDraft, 'fields' => array('pagetitle' => 'Новая главная', 'longtitle' => 'Новый длинный', 'description' => 'Описание', 'introtext' => 'Кратко',
-    'menutitle' => 'Меню', 'link_attributes' => 'rel="x"', 'richtext' => false, 'menuindex' => 7, 'alias' => 'drugoy-alias', 'published' => true, 'searchable' => true), 'relations' => array('tvs' => array('subtitle' => 'Новый подзаголовок', 'seo' => ''))));
+    'menutitle' => 'Меню', 'link_attributes' => 'rel="x"', 'richtext' => false, 'menuindex' => 7, 'alias' => 'drugoy-alias', 'searchable' => true), 'relations' => array('tvs' => array('subtitle' => 'Новый подзаголовок', 'seo' => ''))));
 $call($dDev, 'edit_code', array('kind' => 'resource', 'id' => $dDraft, 'edits' => array(array('start_line' => 2, 'replacement' => '<p>Новый текст</p>', 'expect' => '<p>Старый текст</p>'))));
 check('drafts: the draft can be edited with update, edit_code and its TVs', $dSite->row('modResource', $dDraft)['content'] === "<h1>Заголовок</h1>\n<p>Новый текст</p>" && $dTv($dDraft) === array(20 => 'Новый подзаголовок')
     && $dGet($dA['id'])['revision'] === $dABefore['revision']);
@@ -7811,6 +7811,100 @@ check('drafts: a manager discard is journaled as the manager', $dSite->row('modR
 $e = throws('drafts: the manager gets the API\'s refusals', ApiException::class, function () use ($dService, $dB) { $dService->apply($dB['id'], true); });
 check('drafts: applying a page without a draft is validation_failed', $e && $e->errorCode === 'validation_failed');
 check('drafts: no stale link or archive row of an open draft remains', $dCount('drafts') === 0 && $dCount('draft_archive', 'draft_id = ?', array($dBDraft)) === 1);
+
+// Publication checks use the resulting resource state, including fields omitted from the request.
+$dpOriginal = $call($dDev, 'create', array('kind' => 'resource', 'fields' => array('pagetitle' => 'Draft publication original', 'template' => 2)))['id'];
+$dpOrdinary = $call($dDev, 'create', array('kind' => 'resource', 'fields' => array('pagetitle' => 'Ordinary page')))['id'];
+$dpDraft = $dInvoke($dDev, 'create_draft', $dpOriginal)['draft_id'];
+$dpDate = '2037-04-01 12:00:00';
+$dpUpdate = function ($id, array $fields, array $args = array()) use ($call, $dDev) {
+    return $call($dDev, 'update', array('kind' => 'resource', 'id' => $id, 'fields' => $fields) + $args);
+};
+foreach (array(false, true) as $dry) {
+    foreach (array('published' => true, 'pub_date' => $dpDate, 'unpub_date' => $dpDate) as $field => $value) {
+        $e = throws("draft publication: refuses {$field} with dry_run=" . (int) $dry, ApiException::class, function () use ($dpUpdate, $dpDraft, $field, $value, $dry) {
+            $dpUpdate($dpDraft, array($field => $value), array('dry_run' => $dry));
+        });
+        check('draft publication: directs the caller to apply_draft', $e && $e->errorCode === 'validation_failed' && strpos($e->getMessage(), 'apply_draft') !== false);
+    }
+}
+$dpBefore = $dSite->tableDump('modResource');
+$dpEvents = $dSite->events;
+foreach (array(false, true) as $dry) {
+    $e = throws('draft publication: refuses a bulk publish with dry_run=' . (int) $dry, ApiException::class, function () use ($call, $dDev, $dpOrdinary, $dpDraft, $dry) {
+        $call($dDev, 'bulk_resources', array('operation' => 'publish', 'ids' => array($dpOrdinary, $dpDraft), 'dry_run' => $dry));
+    });
+    check('draft publication: bulk refusal leaves every resource unchanged and fires no save events',
+        $e && $e->errorCode === 'validation_failed' && $dSite->tableDump('modResource') === $dpBefore && $dSite->events === $dpEvents);
+}
+$call($dDev, 'bulk_resources', array('operation' => 'publish', 'ids' => array($dpOrdinary, $dpOriginal)));
+foreach (array($dpOrdinary, $dpOriginal) as $id) {
+    $dpUpdate($id, array('unpub_date' => $dpDate));
+    $row = $dSite->row('modResource', $id);
+    check('draft publication: bulk publish and scheduling work on unlinked resources and originals', $row['published'] === '1' && (int) $row['unpub_date'] === strtotime($dpDate));
+}
+
+// Seed historical states in the fake so only the guarded actions under test can perform writes.
+$dpLegacy = array('published' => 1, 'pub_date' => strtotime($dpDate), 'unpub_date' => strtotime($dpDate));
+$dpClear = array('published' => false, 'pub_date' => '', 'unpub_date' => '');
+$dSite->store('modResource', $dpLegacy + $dSite->row('modResource', $dpDraft));
+foreach (array_keys($dpClear) as $field) {
+    $e = throws("draft publication: requires clearing a stored {$field}", ApiException::class, function () use ($dpUpdate, $dpDraft, $dpClear, $field) {
+        $dpUpdate($dpDraft, array_diff_key($dpClear, array($field => true)), array('dry_run' => true));
+    });
+    check('draft publication: reports validation failure for omitted field', $e && $e->errorCode === 'validation_failed');
+}
+$e = throws('draft publication: requires clearing legacy publication even when the bulk operation is a no-op', ApiException::class, function () use ($call, $dDev, $dpDraft) {
+    $call($dDev, 'bulk_resources', array('operation' => 'publish', 'ids' => array($dpDraft)));
+});
+check('draft publication: legacy bulk publication error is validation_failed', $e && $e->errorCode === 'validation_failed');
+$e = throws('draft publication: requires clearing legacy publication before a relation-only edit', ApiException::class, function () use ($call, $dDev, $dpDraft) {
+    $call($dDev, 'update', array('kind' => 'resource', 'id' => $dpDraft, 'relations' => array('tvs' => array('subtitle' => 'A draft TV'))));
+});
+check('draft publication: relation-only error is validation_failed', $e && $e->errorCode === 'validation_failed');
+$dpLegacyRow = $dSite->row('modResource', $dpDraft);
+$dSite->failProcessor = 'resource/update';
+throws('draft publication: an error after clearing publication triggers Writer rollback', RuntimeException::class, function () use ($dpUpdate, $dpDraft, $dpClear) {
+    $dpUpdate($dpDraft, $dpClear);
+});
+$dSite->failProcessor = null;
+check('draft publication: automatic rollback restores the original publication and schedule',
+    array_intersect_key($dSite->row('modResource', $dpDraft), $dpClear) == array_intersect_key($dpLegacyRow, $dpClear));
+$dpCleared = $dpUpdate($dpDraft, $dpClear);
+$dpClearedRow = $dSite->row('modResource', $dpDraft);
+check('draft publication: all three fields can be cleared together', empty($dpClearedRow['published']) && empty($dpClearedRow['pub_date']) && empty($dpClearedRow['unpub_date']));
+$dpRefuseUndo = function ($changeset) use ($call, $dDev) {
+    foreach (array(array(), array('confirm' => true), array('confirm' => true, 'force' => true)) as $flags) {
+        $e = throws('draft publication: explicit undo refuses an unsafe draft target', ApiException::class, function () use ($call, $dDev, $changeset, $flags) {
+            $call($dDev, 'undo', array('changeset_id' => $changeset) + $flags);
+        });
+        check('draft publication: undo is not_reversible', $e && $e->errorCode === 'not_reversible');
+    }
+};
+$dpRefuseUndo($dpCleared['changeset_id']);
+check('draft publication: refused undo leaves the active draft clear', $dSite->row('modResource', $dpDraft) === $dpClearedRow);
+
+$dSite->store('modResource', array('unpub_date' => $dpLegacy['unpub_date']) + $dpClearedRow);
+$dpDiscard = $dInvoke($dDev, 'discard_draft', $dpDraft, array('confirm' => true))['changeset_id'];
+check('draft publication: the removal archives the draft link under its exact changeset',
+    $dCount('draft_archive', 'changeset_id = ? AND draft_id = ?', array($dpDiscard, $dpDraft)) === 1);
+$dpRefuseUndo($dpDiscard);
+check('draft publication: refused archived undo leaves the draft absent', $dSite->row('modResource', $dpDraft) === null);
+
+// Represent the interval after the removal commits and before its link moves to the archive.
+$dpLinkColumns = 'draft_id, original_id, created_at, token_id, user_id, base_revision, base_state';
+$dSite->pdo->exec('INSERT INTO modx_modxmcp_drafts (' . $dpLinkColumns . ') SELECT ' . $dpLinkColumns . ' FROM modx_modxmcp_draft_archive WHERE draft_id = ' . $dpDraft);
+$dSite->pdo->exec('DELETE FROM modx_modxmcp_draft_archive WHERE draft_id = ' . $dpDraft);
+$dpRefuseUndo($dpDiscard);
+(new DraftStore($dSite))->reconcile($dDev);
+check('draft publication: undo with a pending link leaves the draft absent and reconciliation archives its link',
+    $dSite->row('modResource', $dpDraft) === null && $dCount('draft_archive', 'changeset_id = ? AND draft_id = ?', array($dpDiscard, $dpDraft)) === 1);
+
+$dSite->store('modResource', array('pagetitle' => 'Resource with a reused ID', 'published' => 1) + $dpClearedRow);
+$dpReused = $dpUpdate($dpDraft, array('published' => false))['changeset_id'];
+$dpReusedUndo = $call($dDev, 'undo', array('changeset_id' => $dpReused, 'confirm' => true));
+check('draft publication: an unrelated archive row does not affect another changeset for a reused ID',
+    $dpReusedUndo['performed'] && $dSite->row('modResource', $dpDraft)['published'] === '1' && !isset($dGet($dpDraft)['draft_of']));
 
 // Draft-only tokens share the normal resource draft and update paths, with narrower authorization.
 $draftTokenService = new \ModxMCP\Manager\TokenService($dSite, $dSite->user);

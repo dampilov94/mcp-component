@@ -48,9 +48,7 @@ final class ProductDraft {
     }
 
     /** Check generic update routes against the same shadow invariants used for applying a draft. */
-    public static function assertUpdate(\modX $modx, $shadow, array $columns) {
-        $link = (new DraftStore($modx))->ofDraft((int) $shadow->get('id'));
-        if (!self::isLink($link)) { return; }
+    public static function assertUpdate(\modX $modx, $shadow, array $columns, array $link) {
         self::assertShadow($modx, $link, $shadow->toArray('', true));
         if (array_diff(array_keys($columns), array_merge(DraftPolicy::FIELDS, array('properties')))) {
             throw new ApiException('validation_failed', 'Only editorial fields and separately staged prices can be edited on a product draft.');

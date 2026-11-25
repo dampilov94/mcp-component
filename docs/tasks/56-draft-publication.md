@@ -21,3 +21,22 @@ must remain unpublished and unscheduled through the dedicated MCP resource tools
 
 The architect will review the patch, update the guide and changelog and verify ordinary draft
 editing and apply on MODX 2.8 before merging.
+
+## Report
+
+Based on `main` at `ffdd908`.
+
+- `ResourceKind` looks up the link once and validates the resulting publication fields with
+  `Drafts`. The existing `ProductDraft` restrictions use that same link.
+- `BulkResourcesAction` validates all selected resources before it calls any publish
+  processor. It preserves the ordering of the other bulk operations.
+- `Undo` and `UndoAction` check the planned target again under the resource lock.
+  `DraftStore` matches archived links to selected changesets and handles a recorded
+  deletion whose link still awaits reconciliation. Writer rollback retains its original
+  snapshot restoration behavior.
+- The fake MODX fixtures cover direct and bulk refusal, legacy cleanup, explicit and
+  automatic undo paths, and a reused resource ID with an unrelated archive row. Native
+  resource processors and the regular draft approval flow are part of the architect's
+  verification.
+- `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6176 PHP checks and
+  43 Node tests.

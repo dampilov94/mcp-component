@@ -26,6 +26,12 @@ final class Drafts {
     const PREVIEW_NOTE = 'The draft is an unpublished page. MODX shows it only to a user who is logged in to the manager in the same browser; everyone else gets the "page not found" page.';
     const PRODUCT_PREVIEW_NOTE = 'Review this product draft’s changes in the manager. Share preview can show its changed text on HTTPS sites.';
 
+    const PUBLICATION_ERROR = 'A linked page draft must stay unpublished and unscheduled. Use apply_draft to put its changes on the original.';
+
+    public static function isPublishedOrScheduled(array $fields): bool {
+        return !empty($fields['published']) || !empty($fields['pub_date']) || !empty($fields['unpub_date']);
+    }
+
     private static function store(Context $context) {
         return new DraftStore($context->modx);
     }
