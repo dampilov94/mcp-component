@@ -93,6 +93,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 54 | [Rename with references](54-rename.md) | `task/54-rename` | merged |
 | 55 | [Restrict raw SQL to admin tokens](55-query-db-admin.md) | `task/55-query-db-admin` | merged |
 | 56 | [Keep linked page drafts unpublished](56-draft-publication.md) | `task/56-draft-publication` | merged |
+| 57 | [Preserve source lines in combined line edits](57-line-edit-order.md) | `task/57-line-edit-order` | specified |
 
 ## Doing several briefs in a row
 
