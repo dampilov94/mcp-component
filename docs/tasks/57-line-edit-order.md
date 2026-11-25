@@ -17,3 +17,19 @@ the original text and must agree on the result regardless of the PHP sort implem
   `npm run check` and `npm test` on PHP 7.4.
 
 The architect will document the ordering and verify both actions on fordev before merging.
+
+## Report
+
+Based on `main` at `bee373b`.
+
+- `Code/LineEdit.php` records range starts after resolving `expect` and rejects insertions
+  inside those ranges. The splice order is descending by line, with ranges first at any
+  shared offset and insertions reversed so the final text follows request order.
+- `tests/php/run.php` exercises both actions with replacement, deletion, both request
+  orders, multiple insertions and the two boundaries of a relocated range. It also tests
+  rejection inside the range in dry runs and writes, and verifies the original content and
+  revision after undo. The file fixture uses CRLF and has a final newline.
+- The code action uses the fake MODX processor. Native MODX storage is part of the
+  architect's stand check.
+- `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6200 PHP checks and
+  43 Node tests.

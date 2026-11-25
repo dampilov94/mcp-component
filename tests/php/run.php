@@ -1883,6 +1883,51 @@ unlink($protectedAssets . '/fixture.js');
 $site->options['modxmcp.allow_root_filesystem_read'] = false;
 check('edit_file: plan-only token does not write', $call($actor('content', array('plan_only' => true)), 'edit_file', array('source' => 1, 'path' => 'lines/a.txt', 'edits' => array(array('start_line' => 1, 'replacement' => 'zzz'))))['dry_run'] === true && file_get_contents($media . '/lines/a.txt') === $flText);
 
+// Both actions splice resolved ranges and insertions against the same original lines.
+$lineOrderCode = "one\ntwo\nthree\nfour";
+$lineOrderFile = "one\r\ntwo\r\nthree\r\nfour\r\n";
+$lineOrderChunk = $call($dev, 'create', array('kind' => 'chunk', 'fields' => array('name' => 'line-order-fixture', 'content' => $lineOrderCode)));
+$lineOrderCodeArgs = array('kind' => 'chunk', 'id' => $lineOrderChunk['id']);
+$lineOrderFileArgs = array('source' => 1, 'path' => 'lines/order.txt');
+$call($editor, 'write_file', $lineOrderFileArgs + array('content' => $lineOrderFile));
+$lineOrderTargets = array(
+    'edit_code' => array($dev, $lineOrderCodeArgs, $lineOrderCode, static function () use ($call, $dev, $lineOrderCodeArgs) {
+        $current = $call($dev, 'get', $lineOrderCodeArgs);
+        return array($current['fields']['content'], $current['revision']);
+    }),
+    'edit_file' => array($editor, $lineOrderFileArgs, $lineOrderFile, static function () use ($call, $editor, $lineOrderFileArgs) {
+        $current = $call($editor, 'read_file', $lineOrderFileArgs);
+        return array($current['content'], $current['revision']);
+    }),
+);
+$lineOrderInsertions = array(
+    array('start_line' => 2, 'end_line' => 1, 'replacement' => 'first'),
+    array('start_line' => 2, 'end_line' => 1, 'replacement' => 'second'),
+    array('start_line' => 4, 'end_line' => 3, 'replacement' => 'after'),
+);
+foreach ($lineOrderTargets as $action => list($lineActor, $target, $original, $readLines)) {
+    list(, $revision) = $readLines();
+    foreach (array('new', '') as $replacement) {
+        $range = array('start_line' => 1, 'expect' => "two\nthree", 'replacement' => $replacement);
+        $expected = 'one' . "\nfirst\nsecond" . ($replacement === '' ? '' : "\nnew") . "\nafter\nfour";
+        if ($action === 'edit_file') { $expected = str_replace("\n", "\r\n", $expected) . "\r\n"; }
+        foreach (array(array_merge(array($range), $lineOrderInsertions), array_merge($lineOrderInsertions, array($range))) as $edits) {
+            $args = $target + array('edits' => $edits, 'expected_revision' => $revision);
+            $result = $call($lineActor, $action, $args);
+            check("{$action}: insertions survive in order on both boundaries of the relocated range", $readLines() === array($expected, $result['revision']));
+            $call($lineActor, 'undo', array('changeset_id' => $result['changeset_id'], 'confirm' => true));
+            check("{$action}: undo restores original content and revision", $readLines() === array($original, $revision));
+        }
+    }
+    $inside = array('start_line' => 3, 'end_line' => 2, 'replacement' => 'inside');
+    foreach (array(true, false) as $dry) {
+        $e = throws("{$action}: rejects an insertion inside a relocated range", ApiException::class, function () use ($call, $lineActor, $action, $target, $range, $inside, $dry) {
+            $call($lineActor, $action, $target + array('edits' => array($inside, $range), 'dry_run' => $dry));
+        });
+        check("{$action}: rejected edit leaves content and revision intact", $e && $e->errorCode === 'validation_failed' && $readLines() === array($original, $revision));
+    }
+}
+
 // search_files
 mkdir($media . '/find/sub/deeper', 0755, true);
 mkdir($media . '/find/node_modules/pkg', 0755, true);

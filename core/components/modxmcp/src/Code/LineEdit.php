@@ -57,7 +57,7 @@ final class LineEdit {
                 list($start, $end) = self::locate($lines, $start, $end, array_key_exists('expect', $edit) ? (string) $edit['expect'] : null, $number);
             }
             $resolved[] = array(
-                'start' => $start, 'end' => $end, 'insert' => $insert,
+                'start' => $start, 'end' => $end, 'insert' => $insert, 'index' => $index,
                 'lines' => $replacement === '' ? array() : explode("\n", str_replace("\r\n", "\n", $replacement)),
             );
         }
@@ -67,12 +67,20 @@ final class LineEdit {
             if ($edit['insert']) { continue; }
             for ($i = $edit['start']; $i <= $edit['end']; $i++) {
                 if (isset($covered[$i])) { throw new ApiException('validation_failed', "Edits overlap on line {$i}."); }
-                $covered[$i] = true;
+                $covered[$i] = $edit['start'];
+            }
+        }
+        foreach ($resolved as $edit) {
+            $start = $edit['start'];
+            if ($edit['insert'] && isset($covered[$start]) && $covered[$start] < $start) {
+                throw new ApiException('validation_failed', "Cannot insert before line {$start} inside a range being replaced or deleted.");
             }
         }
 
-        // Apply bottom-up so earlier line numbers stay valid.
-        usort($resolved, function ($a, $b) { return $b['start'] - $a['start']; });
+        // At one offset, splice the range first, then insert in reverse order so the result follows request order.
+        usort($resolved, function ($a, $b) {
+            return ($b['start'] <=> $a['start']) ?: ($a['insert'] <=> $b['insert']) ?: ($b['index'] <=> $a['index']);
+        });
         foreach ($resolved as $edit) {
             array_splice($lines, $edit['start'] - 1, $edit['insert'] ? 0 : $edit['end'] - $edit['start'] + 1, $edit['lines']);
         }
