@@ -7913,13 +7913,32 @@ $e = throws('drafts: the same asked on the draft', ApiException::class, function
 check('drafts: the lock of the original counts whichever resource the call was made on', $e && $e->errorCode === 'locked' && $dSite->row('modResource', $dDraft) !== null);
 $dPlanOpen = $dInvoke($dDev, 'apply_draft', $dDraft);
 check('drafts: the plan shows the open page', $dPlanOpen['open_in_manager']['username'] === 'Редактор');
+$dSite->lockResource($dSection['id'], 602);
+$dSectionRevision = $dGet($dSection['id'])['revision'];
+$dCreateOpen = $dInvoke($dDev, 'create_draft', $dSection['id'], array(), array('dry_run' => true));
+check('drafts: an open original does not add a lock marker to the creation plan', $dCreateOpen['dry_run'] && !isset($dCreateOpen['open_in_manager']));
 $dSecond = $dInvoke($dDev, 'create_draft', $dSection['id']);
-check('drafts: a draft can be made of a page that is open (the page is not changed)', is_int($dSecond['draft_id']));
-$dInvoke($dDev, 'discard_draft', $dSection['id'], array('confirm' => true));
+check('drafts: creation preserves the open original revision and lock', is_int($dSecond['draft_id'])
+    && $dGet($dSection['id'])['revision'] === $dSectionRevision && $dSite->resourceLock($dSection['id']) === 602);
+$dDiscardOpen = $dInvoke($dDev, 'discard_draft', $dSection['id']);
+check('drafts: the discard plan omits the original lock', $dDiscardOpen['draft_id'] === $dSecond['draft_id'] && !isset($dDiscardOpen['open_in_manager']));
+$dSite->lockResource($dSecond['draft_id'], 2);
+$dDiscardLocked = $dInvoke($dDev, 'discard_draft', $dSection['id']);
+check('drafts: the discard plan reports the draft lock', $dDiscardLocked['open_in_manager']['user_id'] === 2);
+$e = throws('drafts: discarding an open draft via its original is refused', ApiException::class, function () use ($dInvoke, $dDev, $dSection) {
+    $dInvoke($dDev, 'discard_draft', $dSection['id'], array('confirm' => true));
+});
+check('drafts: refusal identifies the draft lock', $e && $e->errorCode === 'locked' && $e->details['user_id'] === 2
+    && $dSite->row('modResource', $dSecond['draft_id']) !== null);
+$dSite->unlockResource($dSecond['draft_id']);
+$dDiscardOpen = $dInvoke($dDev, 'discard_draft', $dSection['id'], array('confirm' => true));
+check('drafts: discard preserves the open original revision and lock', $dDiscardOpen['discarded'] && $dSite->row('modResource', $dSecond['draft_id']) === null
+    && $dGet($dSection['id'])['revision'] === $dSectionRevision && $dSite->resourceLock($dSection['id']) === 602);
+$dSite->unlockResource($dSection['id']);
 $dSite->unlockResource($dA['id']);
 $dSite->lockResource($dDraft, 602);
-$e = throws('drafts: discarding a draft that is open is refused', ApiException::class, function () use ($dInvoke, $dDev, $dA) { $dInvoke($dDev, 'discard_draft', $dA['id'], array('confirm' => true)); });
-check('drafts: discarding an open draft is locked', $e && $e->errorCode === 'locked' && $dSite->row('modResource', $dDraft) !== null);
+$e = throws('drafts: applying an open draft is refused', ApiException::class, function () use ($dInvoke, $dDev, $dA) { $dInvoke($dDev, 'apply_draft', $dA['id'], array('confirm' => true)); });
+check('drafts: applying an open draft still reports its lock', $e && $e->errorCode === 'locked' && $e->details['user_id'] === 602 && $dSite->row('modResource', $dDraft) !== null);
 $dSite->unlockResource($dDraft);
 
 // a change of template through a draft

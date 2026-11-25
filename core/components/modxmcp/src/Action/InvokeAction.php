@@ -53,13 +53,14 @@ final class InvokeAction extends WriteAction {
         if (!$read && !empty($args['force'])) { $values['force'] = true; }
         $handler = $spec['handler'];
         if ($read) { return $meta + $kind->$handler($context, $object, $values); }
+        $checkOpen = $spec['check_open'] ?? true;
         // An operation with a plan answers with it unless it is confirmed (a plan-only token and dry_run never confirm).
         if (!empty($spec['plan']) && ($this->isDryRun($args, $context) || empty($values['confirm']))) {
-            return $this->plan($context, $meta + $kind->{$spec['plan']}($context, $object, $values) + ($key !== null ? Objects::openPlan($context, $kind, $key) : array()));
+            return $this->plan($context, $meta + $kind->{$spec['plan']}($context, $object, $values) + ($checkOpen && $key !== null ? Objects::openPlan($context, $kind, $key) : array()));
         }
         $preview = isset($spec['preflight']) ? $kind->{$spec['preflight']}($context, $object, $values) : array();
         if ($this->isDryRun($args, $context)) {
-            return $this->plan($context, $meta + $preview + array('validated' => true) + ($key !== null ? Objects::openPlan($context, $kind, $key) : array()));
+            return $this->plan($context, $meta + $preview + array('validated' => true) + ($checkOpen && $key !== null ? Objects::openPlan($context, $kind, $key) : array()));
         }
         // An irreversible operation that does not change an object the journal could restore (an order's status, which sends
         // e-mails): the object is only locked, and a changeset without changes records that it happened.
@@ -76,11 +77,11 @@ final class InvokeAction extends WriteAction {
             return $meta + array('changeset_id' => $info['changeset_id'], 'reversible' => false) + $result;
         }
         $handlerTouchesTarget = !empty($spec['handler_touches_target']);
-        $mutate = function ($tx) use ($context, $kind, $meta, $handler, $values, $key, $args, $handlerTouchesTarget) {
+        $mutate = function ($tx) use ($context, $kind, $meta, $handler, $values, $key, $args, $handlerTouchesTarget, $checkOpen) {
             if ($key !== null && !$handlerTouchesTarget) {
                 if ($tx->touch($kind, $key) === null) { throw new ApiException('not_found', 'The target object no longer exists.'); }
                 // An operation that does not change the object it is called on (a draft is made of a page) leaves a person's open page alone.
-                if (!isset($spec['check_open']) || $spec['check_open']) { Objects::assertNotOpen($context, $kind, $key, $args); }
+                if ($checkOpen) { Objects::assertNotOpen($context, $kind, $key, $args); }
             }
             $object = $key === null ? null : Objects::resolveKey($context, $kind, $key);
             $result = $kind->$handler($context, $tx, $object, $values);
