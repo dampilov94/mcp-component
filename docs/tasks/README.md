@@ -103,6 +103,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 64 | [Limit site info for draft-only tokens](64-draft-site-info.md) | `task/64-draft-site-info` | merged |
 | 65 | [Open broken-link nodes from the graph sidebar](65-graph-broken-link-navigation.md) | `task/65-graph-broken-link-navigation` | merged |
 | 66 | [Align TV input help with the API](66-tv-input-help.md) | `task/66-tv-input-help` | merged |
+| 67 | [Keep live draft archive links during cleanup](67-draft-archive-retention.md) | `task/67-draft-archive-retention` | specified |
 
 ## Doing several briefs in a row
 
