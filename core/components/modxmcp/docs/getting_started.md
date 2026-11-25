@@ -372,10 +372,14 @@ newly protected key can prevent restoration. Create and manage definitions in Cl
 
 The plan names an action per object: `restore` (back to its earlier state), `recreate` (a
 deleted object returns) or `remove` (an object that was created is removed). Selecting by
-`last`, `this_session` or `to_checkpoint` skips changesets that are already undone and undos
-themselves; to re-apply an undo, undo it by its `changeset_id`. "This session" means since
-the MCP client was started. To clean up objects you created, undoing the session is simpler
-than deleting them one by one.
+`last`, `this_session` or `to_checkpoint` skips changesets that are already undone, undos
+themselves and log entries with no recorded changes. Undo an undo by its `changeset_id` to
+re-apply it. "This session" means since the MCP client was started. To clean up objects you
+created, undoing the session is simpler than deleting them one by one.
+
+Session and checkpoint undo can each select up to 500 changesets. If more match, the plan
+and confirmed undo both return `validation_failed`. Review the history and select changesets
+by ID before retrying.
 
 If PHP or Fenom code is refused with `lint_failed`, fix the code. `skip_lint: true` exists for
 deliberately incomplete code and should not be used to get past an error on a live site.

@@ -343,9 +343,11 @@ MODX и вне веб-корня компонента.
 - `history_diff {changeset_id, object?}` — по каждому объекту: операция, изменённые поля,
   построчное сравнение для кода.
 - `checkpoint {label}` — контрольная точка; возвращает её id.
-- `undo` — одно из: `{changeset_id}`, `{last: N}`, `{session: true}`, `{to_checkpoint: id}`.
+- `undo` — одно из: `{changeset_id}`, `{last: N}`, `{this_session: true}`, `{to_checkpoint: id}`.
   Без `confirm: true` возвращает только план отката: какие объекты в какое состояние
   вернутся и где есть конфликты. С `confirm: true` выполняет.
+  Для `this_session` и `to_checkpoint` предел составляет 500 подходящих наборов изменений.
+  Если их больше, планирование и выполнение отклоняются с `validation_failed`.
 
 ### 8.5. Алгоритм отката
 
