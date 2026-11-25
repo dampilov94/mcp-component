@@ -153,9 +153,24 @@ Lessons from briefs 33–34:
   header before PHP sees it; anything a client must authenticate with goes in a custom header too.
 - A long executor run is lost when the host machine sleeps; commit work in progress early.
 
-## Handoff (2026-11-24)
+<a id="handoff-2026-11-24"></a>
 
-- Task 49 is merged into local `main`. fordev has the component source from `59d9acc`.
+## Handoff (2026-11-25)
+
+- Tasks 50–54 are merged on GitHub. The runtime on fordev matches `d9e34c5`. Verified 50
+  changed component paths against the previous local deployment journal and updated it with
+  the remote SHA-256 values. `modxMCP` is registered for `OnWebPageInit` on the stand and its
+  stored plugin body calls `RenderGate`.
+- On fordev, the authenticated `check_page` rendered an unpublished fixture. Anonymous
+  requests before and after kept it private. Renaming a fixture chunk updated its exact
+  references, including a native MIGX configuration, and undo restored them. Read the
+  miniShop2 vendor, delivery and payment lists with identifiers and names only. All fixtures
+  were removed through the dedicated session, and the saved deployment journal has no delta.
+  The owner confirmed that miniShop2 vendor support remains in scope.
+- Reran `npm run check` and `npm test` on `d9e34c5` with PHP 7.4.33. All 6125 PHP checks and
+  43 Node tests passed, with no failures or skips.
+
+- Task 49 was deployed to fordev from `59d9acc` and merged into `main`.
   Verified 16 files and saved backups in `.local/fordev-before-59d9acc/`. fordev confirmed
   optional absence. Native MODX 2.8.8 and Redirector 2.0.11 verified actual HTTP 301,
   neighboring route, undo and refusal of a conflicting redo. The PHP 7.4 suite passed
