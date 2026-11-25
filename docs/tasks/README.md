@@ -94,7 +94,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 55 | [Restrict raw SQL to admin tokens](55-query-db-admin.md) | `task/55-query-db-admin` | merged |
 | 56 | [Keep linked page drafts unpublished](56-draft-publication.md) | `task/56-draft-publication` | merged |
 | 57 | [Preserve source lines in combined line edits](57-line-edit-order.md) | `task/57-line-edit-order` | merged |
-| 58 | [Refuse oversized undo selections](58-undo-selection-limit.md) | `task/58-undo-selection-limit` | specified |
+| 58 | [Refuse oversized undo selections](58-undo-selection-limit.md) | `task/58-undo-selection-limit` | merged |
 
 ## Doing several briefs in a row
 
@@ -161,6 +161,10 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 58 is merged locally. fordev has the three updated files from `0d5f260`, with originals
+  in `.local/fordev-before-0d5f260/`. A small session was planned in full and undone on fordev.
+  Disposable MODX 2.8.8 and MariaDB confirmed the 500-change limit and preserved state on
+  refusal. PHP 7.4.33 passed 6222 PHP checks and 43 Node tests.
 - Task 57 is merged locally. fordev has both changed files from `0904d9c`. Backups are in
   `.local/fordev-before-0904d9c/`. Native `edit_code` and `edit_file` preserved insertion order,
   rejected interior insertions and left both temporary fixtures clean after session undo.

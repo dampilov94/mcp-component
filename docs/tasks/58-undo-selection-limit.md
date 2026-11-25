@@ -33,3 +33,12 @@ Based on `main` at `ce3085a`.
   explicit undo followed by a manager rollback of exactly 500 changesets.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6222 PHP checks and
   43 Node tests.
+
+## Review
+
+- On disposable MODX 2.8.8 with MariaDB, both selectors planned 500 matches. An oversized
+  session refused the plan and confirmed force. The manager refused an oversized checkpoint
+  rollback. Journal status and object revisions were preserved.
+- Deployed three files from `0d5f260` to fordev, verified their hashes and stored backups in
+  `.local/fordev-before-0d5f260/`. The updated help was served. A two-changeset session
+  was planned in full and successfully undone, removing the temporary chunk.
