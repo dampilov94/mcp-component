@@ -106,6 +106,8 @@ Undo refuses to restore a linked draft with an active publication flag or schedu
 
 The **Drafts only** (`draft_only`) token can read resources and run `resource.create_draft` and
 `resource.list_drafts` through `modx_invoke`. The list shows drafts created by that token.
+Its `modx_site_info` gives a site overview without server paths, database settings, PHP version
+or user count.
 After creating a draft, use `modx_update` with the `draft_id` to change `pagetitle`, `longtitle`,
 `description`, `introtext`, `content` or `menutitle`. Supply plain text without markup or template
 delimiters. The draft must remain unpublished and unscheduled. It may check its own drafts with

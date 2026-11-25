@@ -2,6 +2,7 @@
 namespace ModxMCP\Action;
 
 use ModxMCP\Context;
+use ModxMCP\Draft\DraftPolicy;
 use ModxMCP\Kernel;
 use ModxMCP\Schema;
 
@@ -10,8 +11,8 @@ final class SiteInfoAction extends Action {
     public function name() { return 'site_info'; }
 
     public function description() {
-        return 'Site overview in one call: MODX/PHP/database versions, paths, object counts, contexts and '
-            . 'installed integrations.';
+        return 'Site overview with MODX versions, object counts, contexts and installed integrations. '
+            . 'PHP version, database details, paths and user count are omitted for draft-only tokens.';
     }
 
     public function outputSchema() {
@@ -26,7 +27,7 @@ final class SiteInfoAction extends Action {
             'counts'          => Schema::obj(array(), array(), true),
             'contexts'        => Schema::arr(Schema::obj(array(), array(), true)),
             'integrations'    => Schema::arr(Schema::obj(array(), array(), true)),
-        ), array('modxmcp_version', 'php_version', 'counts', 'contexts'), true);
+        ), array('modxmcp_version', 'counts', 'contexts'), true);
     }
 
     public function run(array $args, Context $context) {
@@ -52,21 +53,11 @@ final class SiteInfoAction extends Action {
             );
         }
 
-        return array(
+        $result = array(
             'site_name'       => (string) $modx->getOption('site_name'),
             'site_url'        => (string) $modx->getOption('site_url'),
             'modx_version'    => isset($version['full_version']) ? $version['full_version'] : (isset($version['version']) ? $version['version'] : null),
             'modxmcp_version' => Kernel::VERSION,
-            'php_version'     => PHP_VERSION,
-            'database'        => array(
-                'type'         => (string) $modx->getOption('dbtype'),
-                'table_prefix' => (string) $modx->getOption('table_prefix'),
-            ),
-            'paths'           => array(
-                'base'   => (string) $modx->getOption('base_path'),
-                'core'   => (string) $modx->getOption('core_path'),
-                'assets' => (string) $modx->getOption('assets_path'),
-            ),
             'counts'          => array(
                 'resources'           => $count('modResource', array('deleted' => 0)),
                 'resources_published' => $count('modResource', array('deleted' => 0, 'published' => 1)),
@@ -77,10 +68,23 @@ final class SiteInfoAction extends Action {
                 'snippets'            => $count('modSnippet'),
                 'plugins'             => $count('modPlugin'),
                 'categories'          => $count('modCategory'),
-                'users'               => $count('modUser'),
             ),
             'contexts'        => $contexts,
             'integrations'    => $context->capabilities->integrationsReport(),
         );
+        if (!DraftPolicy::applies($context)) {
+            $result['php_version'] = PHP_VERSION;
+            $result['database'] = array(
+                'type'         => (string) $modx->getOption('dbtype'),
+                'table_prefix' => (string) $modx->getOption('table_prefix'),
+            );
+            $result['paths'] = array(
+                'base'   => (string) $modx->getOption('base_path'),
+                'core'   => (string) $modx->getOption('core_path'),
+                'assets' => (string) $modx->getOption('assets_path'),
+            );
+            $result['counts']['users'] = $count('modUser');
+        }
+        return $result;
     }
 }

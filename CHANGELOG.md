@@ -278,6 +278,8 @@ After alpha3:
   any replacement in the batch.
 - Keep `dry_run` and `plan_only` out of the change journal, including when an object or file
   was edited outside MCP. Actual writes still record external changes.
+- Omit server paths, database settings, PHP version and user count from `modx_site_info`
+  for draft-only tokens.
 
 Stage 7 — manager:
 
