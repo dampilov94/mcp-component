@@ -165,7 +165,7 @@ Ext.onReady(function () {
         Object.keys(counts).forEach(function (t) { if (typeOn[t] === undefined) { typeOn[t] = true; } });
 
         renderTypes(counts);
-        renderIssues();
+        renderIssues(byKey, ghosts);
         renderLegend(counts);
         seed();
         focus = null; selected = null;
@@ -344,17 +344,14 @@ Ext.onReady(function () {
         $('g-legend').innerHTML = html;
     }
 
-    function renderIssues() {
+    function renderIssues(byKey, ghosts) {
         var miss = raw.missing || [], orph = raw.orphans || [];
         $('g-nmiss').textContent = miss.length;
         $('g-norph').textContent = orph.length;
 
-        var byKey = {};
-        N.forEach(function (n) { byKey[n.type + ':' + n.name] = n.i; });
-
         var mh = '';
         miss.forEach(function (m) {
-            var idx = byKey[m.kind + ':' + m.name];
+            var idx = byKey[m.from] === undefined ? undefined : ghosts[m.kind + ':' + m.name];
             mh += '<li data-go="' + (idx === undefined ? '' : idx) + '">' + dot('missing')
                + '<span><b>' + esc(m.name) + ('</b><br><span class="t">' + h('from')) + esc(m.from) + '</span></span></li>';
         });

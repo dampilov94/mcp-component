@@ -280,6 +280,7 @@ After alpha3:
   was edited outside MCP. Actual writes still record external changes.
 - Omit server paths, database settings, PHP version and user count from `modx_site_info`
   for draft-only tokens.
+- Open and center the corresponding graph node when a broken link is selected in the manager.
 
 Stage 7 — manager:
 
