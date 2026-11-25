@@ -14,3 +14,16 @@ the action registry, section 6 of the spec and task 20. This task addresses raw 
 
 The architect will update the spec and changelog and check availability on the dedicated
 fordev stand with its current settings. Skip unrelated changes to database tools and policies.
+
+## Report
+
+Based on `main` at `c529080`.
+
+- `QueryDbAction` declares the existing `admin` scope and continues to require the site
+  setting. The setting help reflects the new scope in English and Russian.
+- The offline endpoint denies a harmless constant select to a develop token and omits the
+  tool in both manifests. It exercises admin execution with the setting enabled and refusal
+  with it disabled. The PHP tests reach the SQL guards through the admin action and exercise
+  the below-admin guard rules directly.
+- `npm run check` and `npm test` passed in WSL on PHP 7.4.33. The run covered 6122 PHP
+  checks and 43 Node tests with no skips.

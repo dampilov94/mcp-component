@@ -42,16 +42,16 @@ final class QueryDbAction extends Action {
 
     public function name() { return 'query_db'; }
     public function group() { return 'maintenance'; }
-    public function scope() { return Scope::DEVELOP; }
+    public function scope() { return Scope::ADMIN; }
 
     public function unavailableReason(Context $context) {
         return $context->capabilities->settingEnabled('allow_query_db') ? null : 'disabled_by_setting';
     }
 
     public function description() {
-        return 'Escape hatch: run one read-only SELECT (or WITH ... SELECT) against the site database; disabled unless the administrator turns it on. '
+        return 'Admin-only escape hatch: run one read-only SELECT (or WITH ... SELECT) against the site database. The site must enable modxmcp.allow_query_db. '
             . 'Write {prefix} for the table prefix and use ? with params. Rows are cut at limit (default 100, max 1000); long values are shortened. '
-            . 'Tables with session identifiers or password/token hashes are refused at every scope; other credential tables require admin. Prefer modx_list / modx_search when they can answer.';
+            . 'Tables with session identifiers or password/token hashes are refused. Prefer modx_list / modx_search when they can answer.';
     }
 
     public function inputSchema() {

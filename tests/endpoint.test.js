@@ -56,7 +56,7 @@ test("kernel: wire protocol", { skip: available ? false : "PHP with pdo_sqlite i
   const call = (token, action, args = {}, extra = {}) => site.post(token, { v: 2, action, args, ...extra });
 
   await t.test("tokens are stored only as hashes", () => {
-    assert.equal(site.info.listed, 5);
+    assert.equal(site.info.listed, 6);
     assert.equal(site.info.leaks, false);
     assert.equal(site.info.stored_plain, 0);
     assert.match(admin, /^mcp_[0-9a-f]{64}$/);
@@ -416,7 +416,7 @@ test("bridge + kernel: file lines with revision tracking", { skip: available ? f
 test("escape hatches: tools appear with the settings on", { skip: available ? false : "PHP with pdo_sqlite is not available" }, async (t) => {
   const site = await startSite({ MODXMCP_TEST_ALLOW_ESCAPE: "1" });
   t.after(site.stop);
-  const { admin, read } = site.info.tokens;
+  const { admin, develop, read } = site.info.tokens;
   const call = (token, action, args = {}) => site.post(token, { v: 2, action, args });
   const names = async (token) => (await call(token, "manifest")).body.result.tools.map((item) => item.name);
   const adminTools = await names(admin);
@@ -426,6 +426,15 @@ test("escape hatches: tools appear with the settings on", { skip: available ? fa
   assert.equal(readTools.length, 20);
   assert.ok(!readTools.includes("modx_query_db") && !readTools.includes("modx_run_processor"));
   assert.equal((await call(read, "query_db", { sql: "SELECT 1" })).body.error.code, "forbidden_scope");
+  assert.ok(!(await names(develop)).includes("modx_query_db"));
+  assert.equal((await call(develop, "query_db", { sql: "SELECT 1" })).body.error.code, "forbidden_scope");
+  const rpc = await httpClient(site, develop, "2025-11-25");
+  t.after(() => rpc.client.close());
+  assert.ok(!(await rpc.client.listTools()).tools.some((item) => item.name === "modx_query_db"));
+  await assert.rejects(
+    () => rpc.client.callTool({ name: "modx_query_db", arguments: { sql: "SELECT 1" } }),
+    /Unknown tool: modx_query_db/,
+  );
   const query = (await call(admin, "query_db", { sql: "SELECT ? AS a, 'x;y' AS b", params: [7] })).body.result;
   assert.deepEqual(query.columns, ["a", "b"]);
   assert.equal(query.rows[0][1], "x;y");
