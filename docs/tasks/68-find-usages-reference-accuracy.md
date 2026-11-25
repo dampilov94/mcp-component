@@ -47,3 +47,13 @@ Based on `main` at `42af966`.
   the setting key and the delete preview on native MODX 2.8.8.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6288 PHP checks and
   43 Node tests.
+
+## Review
+
+- Native MODX 2.8.8 returned active source lines, default properties, TV bindings and
+  inline MIGX options, and a system-setting reference identified by key. Delete preview
+  returned the same sources. Order-status and read-group checks were covered offline.
+- Deployed five files from `44e3080` to fordev and verified their hashes. Originals are
+  in `.local/fordev-before-44e3080/`. The stand confirmed active matches, ignored comments
+  and longer names, and reported the same source objects in both tools. Session undo
+  removed the temporary chunks and TV.
