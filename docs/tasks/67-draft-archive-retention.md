@@ -32,3 +32,11 @@ Based on `main` at `b93c370`.
   2.8.8 with MariaDB.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6279 PHP checks and
   43 Node tests.
+
+## Review
+
+- Native MODX 2.8.8 and MariaDB kept 502 archived links with existing owners and removed
+  the expired link. Undo restored the oldest discarded draft and its original link.
+- Deployed `DraftStore.php` from `949c9c0` to fordev and verified the hash. Its backup is
+  in `.local/fordev-before-949c9c0/`. A discard and undo through the MCP API restored the
+  temporary draft and its link. Session cleanup removed the fixtures.
