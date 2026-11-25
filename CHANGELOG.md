@@ -267,6 +267,8 @@ After alpha3:
   and explicit undo. Use `apply_draft` to transfer approved edits to the original page.
 - Preserve insertions at the start of a replaced range in `modx_edit_code` and `modx_edit_file`,
   keep same-position insertions in request order, and reject insertions inside a replaced range.
+- Reject session and checkpoint undo when more than 500 changesets match. The MCP tool and
+  manager report the limit before making changes.
 
 Stage 7 — manager:
 
