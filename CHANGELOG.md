@@ -284,6 +284,8 @@ After alpha3:
 - Align TV help and input-type hints with the supported API fields and media-source relation.
 - Preserve archived draft links for every retained changeset, including journals with more
   than 500 archived changesets.
+- Improve reference detection in `modx_find_usages` and delete previews with Unicode name
+  boundaries, comment handling and references in element and add-on settings.
 
 Stage 7 — manager:
 

@@ -11,8 +11,8 @@ final class FindUsagesAction extends Action {
     public function name() { return 'find_usages'; }
     public function group() { return 'code'; }
     public function description() {
-        return 'Find where a chunk, snippet, TV, template, category or resource is used: tags, API calls, properties and Fenom, '
-            . 'before renaming or deleting it. Matching is textual and can miss names built at run time.';
+        return 'Find where a chunk, snippet, TV, template, category or resource is used before renaming or deleting it. '
+            . 'Checks tags, API calls, Fenom, properties and supported stored references. Names built at run time may be missed.';
     }
     public function inputSchema() {
         return Schema::obj(array('kind' => Schema::str(), 'id' => Schema::int(null, array('minimum' => 1)),

@@ -116,11 +116,16 @@ final class ReferenceRewriter {
         return false;
     }
 
+    /** Ignore comments inside active tags too when looking for usages. */
+    public static function ignoredSpans($text): array {
+        return self::spans($text, true, true)[0];
+    }
+
     /**
      * Spans that are never references (comment tags, Fenom comments and {ignore} blocks) and the spans of the outermost tags.
      * @return array [dead spans, tag spans]
      */
-    private static function spans($text, $fenom) {
+    private static function spans($text, $fenom, $nestedComments = false) {
         $dead = array();
         $tags = array();
         $length = strlen($text);
@@ -130,11 +135,21 @@ final class ReferenceRewriter {
             $start = $i;
             $comment = substr_compare($text, '[[-', $i, 3) === 0;
             $depth = 0;
+            $inner = null;
             while ($i < $length) {
-                if (substr_compare($text, '[[', $i, 2) === 0) { ++$depth; $i += 2; }
-                elseif (substr_compare($text, ']]', $i, 2) === 0) { --$depth; $i += 2; if ($depth === 0) { break; } }
+                if (substr_compare($text, '[[', $i, 2) === 0) {
+                    if ($nestedComments && !$comment && $inner === null && substr_compare($text, '[[-', $i, 3) === 0) {
+                        $inner = array($i, $depth);
+                    }
+                    ++$depth; $i += 2;
+                } elseif (substr_compare($text, ']]', $i, 2) === 0) {
+                    --$depth; $i += 2;
+                    if ($inner !== null && $depth === $inner[1]) { $dead[] = array($inner[0], $i); $inner = null; }
+                    if ($depth === 0) { break; }
+                }
                 else { ++$i; }
             }
+            if ($inner !== null) { $dead[] = array($inner[0], $i); }
             if ($comment) { $dead[] = array($start, $i); } else { $tags[] = array($start, $i); }
         }
         if ($fenom) {
