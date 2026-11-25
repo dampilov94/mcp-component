@@ -77,7 +77,7 @@ final class UpdateAction extends WriteAction {
             }
             Objects::save($context, $tx, $kind, $id, $columns, $relations);
             return array('result' => array(), 'summary' => "update {$kind->name()} {$id}");
-        });
+        }, $dry);
         if ($dry) { return $this->plan($context, $result); }
         return $this->written($kind, $id, $info, array('revision' => Snapshot::revision(Snapshot::capture($context->modx, $kind, $id))));
     }

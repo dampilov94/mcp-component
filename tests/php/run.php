@@ -2058,6 +2058,67 @@ unlink($siteDir . '/core/modxmcp-data/lines-test/m.txt');
 rmdir($siteDir . '/core/modxmcp-data/lines-test');
 $site->options['modxmcp.allow_root_filesystem_read'] = false;
 
+// Previews read external edits without adding them to the journal or blob store.
+$previewJournalDir = realpath(sys_get_temp_dir()) . '/modxmcp-preview-' . bin2hex(random_bytes(6));
+mkdir($previewJournalDir . '/core', 0700, true);
+mkdir($previewJournalDir . '/media', 0700);
+$previewJournalSite = fakeSite($previewJournalDir, array('modxmcp.auto_static' => false));
+$previewJournalSite->store('sources.modMediaSource', array('id' => 1, 'name' => 'Preview media', 'class_key' => 'sources.modFileMediaSource',
+    'basePath' => $previewJournalDir . '/media/'));
+$previewJournalActor = static function ($planOnly = false) use ($previewJournalSite, $dev) {
+    return new Context($previewJournalSite, array('plan_only' => $planOnly) + $dev->token, $dev->corePath, function () {});
+};
+$previewJournalDev = $previewJournalActor();
+$previewJournalOnly = $previewJournalActor(true);
+$previewJournalChunk = $call($previewJournalDev, 'create', array('kind' => 'chunk', 'fields' => array('name' => 'preview-chunk', 'content' => 'Initial chunk')));
+$previewJournalFile = array('source' => 1, 'path' => 'preview.txt');
+$previewJournalWritten = $call($previewJournalDev, 'write_file', $previewJournalFile + array('content' => 'Initial file'));
+$previewJournalOriginal = $previewJournalSite->row('modChunk', $previewJournalChunk['id']);
+$previewJournalSite->store('modChunk', array('snippet' => 'External chunk') + $previewJournalOriginal);
+$previewJournalPath = $previewJournalDir . '/media/preview.txt';
+file_put_contents($previewJournalPath, 'External file');
+
+$previewJournalState = static function () use ($previewJournalDev) {
+    $journal = $previewJournalDev->journal();
+    $changesets = $journal->changesets();
+    return array($changesets, $journal->changes(array_column($changesets, 'id')), iterator_to_array($previewJournalDev->blobs()->each(), false));
+};
+$previewJournalBefore = $previewJournalState();
+$previewJournalTargets = array(
+    'update' => array(array('kind' => 'chunk', 'id' => $previewJournalChunk['id'], 'fields' => array('content' => 'MCP chunk')),
+        $previewJournalChunk['revision'], static function () use ($previewJournalSite, $previewJournalChunk) { return $previewJournalSite->row('modChunk', $previewJournalChunk['id'])['snippet']; },
+        'External chunk'),
+    'edit_file' => array($previewJournalFile + array('edits' => array(array('start_line' => 1, 'expect' => 'External file', 'replacement' => 'MCP file'))),
+        $previewJournalWritten['files'][0]['revision'], static function () use ($previewJournalPath) { return file_get_contents($previewJournalPath); },
+        'External file'),
+);
+foreach ($previewJournalTargets as $action => list($targetArgs, $originalRevision, $readContent, $externalContent)) {
+    foreach (array(array($previewJournalDev, array('dry_run' => true)), array($previewJournalOnly, array())) as list($previewContext, $flags)) {
+        $preview = $call($previewContext, $action, $targetArgs + $flags);
+        check("preview journal: {$action} plans against external content without recording it",
+            $preview['dry_run'] && !empty($preview['planned']) === (bool) $previewContext->token['plan_only']
+            && $preview['revision'] !== $originalRevision && $readContent() === $externalContent && $previewJournalState() === $previewJournalBefore);
+    }
+    $e = throws("preview journal: {$action} still checks revisions", ApiException::class, function () use ($call, $previewJournalDev, $action, $targetArgs, $originalRevision) {
+        $call($previewJournalDev, $action, $targetArgs + array('dry_run' => true, 'expected_revision' => $originalRevision));
+    });
+    check("preview journal: {$action} preview failure leaves content and history intact",
+        $e && $e->errorCode === 'revision_conflict' && $readContent() === $externalContent && $previewJournalState() === $previewJournalBefore);
+}
+foreach ($previewJournalTargets as $action => list($targetArgs, $originalRevision, $readContent, $externalContent)) {
+    $write = $call($previewJournalDev, $action, $targetArgs);
+    $changesets = $previewJournalDev->journal()->changesets(array(), 2);
+    $outside = $previewJournalDev->journal()->changeset($changesets[1]['id']);
+    $change = $previewJournalDev->journal()->changeset($write['changeset_id']);
+    check("preview journal: {$action} records the outside edit before the actual write",
+        $changesets[0]['id'] === $write['changeset_id'] && $outside['source'] === 'external'
+        && $outside['changes'][0]['before_revision'] === $originalRevision
+        && $change['changes'][0]['before_revision'] === $outside['changes'][0]['after_revision']
+        && $previewJournalDev->blobs()->has($outside['changes'][0]['after_revision']));
+    $call($previewJournalDev, 'undo', array('changeset_id' => $write['changeset_id'], 'confirm' => true));
+    check("preview journal: undo of {$action} restores the outside content", $readContent() === $externalContent);
+}
+
 // Concurrent MCP writers
 $lock = new ModxMCP\Write\Lock($dev->dataDir() . '/locks');
 $lock->acquire('chunk:2');

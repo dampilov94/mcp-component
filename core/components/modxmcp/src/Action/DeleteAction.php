@@ -70,7 +70,7 @@ final class DeleteAction extends WriteAction {
             StaticFiles::removeManaged($context->modx, $staticPath);
             $kind->afterWrite($context->modx);
             return array('result' => array(), 'summary' => "delete {$kind->name()} {$id} ({$label})");
-        });
+        }, $dry);
         if ($dry) { return $this->plan($context, $result); }
         return $this->written($kind, $id, $info, array('deleted' => true));
     }

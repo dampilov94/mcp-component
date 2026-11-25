@@ -18,6 +18,7 @@ use ModxMCP\Kind\Kind;
 final class Transaction {
     private $context;
     private $tool;
+    private $preview;
     private $lock;
     private $touched = array();
     private $released = false;
@@ -26,9 +27,10 @@ final class Transaction {
     /** @var int Transactions open in this process: the manager recorder stays silent while one that is not its own is. */
     private static $open = 0;
 
-    public function __construct(Context $context, $tool) {
+    public function __construct(Context $context, $tool, bool $preview = false) {
         $this->context = $context;
         $this->tool = $tool;
+        $this->preview = $preview;
         $this->lock = new Lock($context->dataDir() . '/locks');
         self::$open++;
     }
@@ -62,8 +64,12 @@ final class Transaction {
             if ($this->strict && $before !== null && !$this->context->blobs()->accepts(Snapshot::encode($before))) {
                 throw new ApiException('validation_failed', 'The original state exceeds the configured history blob limit.');
             }
-            $this->recordOutsideChange($subject, $before);
-            $this->touched[$id] = array('subject' => $subject, 'extra' => array(), 'before' => $before, 'lock_before' => $this->lockOwner($subject));
+            $entry = array('subject' => $subject, 'extra' => array(), 'before' => $before);
+            if (!$this->preview) {
+                $this->recordOutsideChange($subject, $before);
+                $entry['lock_before'] = $this->lockOwner($subject);
+            }
+            $this->touched[$id] = $entry;
         }
         return $this->touched[$id]['before'];
     }
@@ -175,6 +181,7 @@ final class Transaction {
      * @return array ['changeset_id' => int|null, 'changes' => [...]]; no changeset when nothing changed
      */
     public function commit($summary, array $undoes = array(), $informational = false) {
+        if ($this->preview) { return array('changeset_id' => null, 'changes' => array()); }
         $blobs = $this->context->blobs();
         $rows = array();
         $changes = array();
@@ -262,6 +269,7 @@ final class Transaction {
 
     /** Put every touched object back into the state it had when it was touched. */
     public function rollback() {
+        if ($this->preview) { return; }
         foreach (array_reverse($this->touched) as $entry) {
             $subject = $entry['subject'];
             try {
@@ -276,7 +284,7 @@ final class Transaction {
     }
 
     public function release() {
-        if (!$this->released) { $this->releaseLeftLocks(); }
+        if (!$this->released && !$this->preview) { $this->releaseLeftLocks(); }
         $this->lock->releaseAll();
         if (!$this->released) {
             $this->released = true;

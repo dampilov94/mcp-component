@@ -60,7 +60,7 @@ final class MovePathAction extends FileWriteAction {
             if (!@rename($fromPath, $toPath)) { throw new \RuntimeException("Cannot move '{$from}'."); }
             FileSubject::pruneEmptyDirectories(dirname($fromPath), $root->path);
             return array('result' => array(), 'summary' => "move {$from} to {$to}");
-        });
+        }, $dry);
         if ($dry) { return $this->plan($context, $result); }
         return $this->filesWritten($info);
     }
