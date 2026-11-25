@@ -23,3 +23,13 @@ Based on `main` at `0536135`.
   43 Node tests.
 - The architect's Chrome fixture verified filtered, duplicate, same-name,
   absent-source and unused rows through their browser click handlers.
+
+## Review
+
+- Chrome rendered the manager graph template with an isolated fixture. Clicks selected
+  distinct missing chunk and snippet nodes of the same name, and revealed nodes hidden by
+  the type filter. Repeated references reused a node, entries with no source did not
+  navigate, and unused items still opened their details.
+- Deployed `graph.js` from `0765546` to fordev. The original is in
+  `.local/fordev-before-0765546/`. The public HTTP response matched the deployed hash and
+  the local script.

@@ -101,7 +101,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 62 | [Keep protected static elements out of replace plans](62-replace-static-path-plan.md) | `task/62-replace-static-path-plan` | merged |
 | 63 | [Keep write previews out of the change journal](63-preview-journal.md) | `task/63-preview-journal` | merged |
 | 64 | [Limit site info for draft-only tokens](64-draft-site-info.md) | `task/64-draft-site-info` | merged |
-| 65 | [Open broken-link nodes from the graph sidebar](65-graph-broken-link-navigation.md) | `task/65-graph-broken-link-navigation` | specified |
+| 65 | [Open broken-link nodes from the graph sidebar](65-graph-broken-link-navigation.md) | `task/65-graph-broken-link-navigation` | merged |
 
 ## Doing several briefs in a row
 
@@ -168,6 +168,10 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 65 is merged locally. fordev serves the `graph.js` asset from `0765546` with the
+  expected hash. Its original is in `.local/fordev-before-0765546/`. Chrome verified
+  sidebar navigation and distinct same-name missing nodes with a local graph fixture.
+  PHP 7.4.33 passed 6274 PHP checks and 43 Node tests.
 - Task 64 is merged locally. fordev has the two files from `93d9a5b`, with originals in
   `.local/fordev-before-93d9a5b/`. Native MODX 2.8.8 verified the full administrator and
   reduced draft-only responses. fordev confirmed the administrator response and guide.
