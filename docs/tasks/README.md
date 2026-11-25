@@ -91,7 +91,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 52 | [check_page renders drafts](52-check-draft.md) | `task/52-check-draft` | merged |
 | 53 | [miniShop2 vendors, deliveries, payments](53-ms2-references.md) | `task/53-ms2-references` | merged |
 | 54 | [Rename with references](54-rename.md) | `task/54-rename` | merged |
-| 55 | [Restrict raw SQL to admin tokens](55-query-db-admin.md) | `task/55-query-db-admin` | in progress |
+| 55 | [Restrict raw SQL to admin tokens](55-query-db-admin.md) | `task/55-query-db-admin` | merged |
 
 ## Doing several briefs in a row
 
@@ -158,8 +158,13 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
-- Tasks 50–54 are merged on GitHub. The runtime on fordev matches `d9e34c5`. Verified 50
-  changed component paths against the previous local deployment journal and updated it with
+- Task 55 is merged locally. fordev has the runtime from `62986af` for this change. Verified
+  the five files and saved their originals in `.local/fordev-before-62986af/`. The stand's
+  existing query switch blocks admin calls. Offline checks with the setting enabled confirmed
+  that both transports hide the tool from `develop` and refuse a direct call. Passed 6122 PHP
+  checks and 43 Node tests on PHP 7.4.33.
+- Tasks 50–54 are merged on GitHub. Verified the preceding fordev runtime against `d9e34c5`.
+  Compared 50 changed component paths with the local deployment journal and updated it with
   the remote SHA-256 values. `modxMCP` is registered for `OnWebPageInit` on the stand and its
   stored plugin body calls `RenderGate`.
 - On fordev, the authenticated `check_page` rendered an unpublished fixture. Anonymous

@@ -27,3 +27,10 @@ Based on `main` at `c529080`.
   the below-admin guard rules directly.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33. The run covered 6122 PHP
   checks and 43 Node tests with no skips.
+
+## Review
+
+- Verified all five deployed files on fordev from `62986af`. The live setting is off, so the
+  tool was absent from the admin manifest and dispatch refused a constant query. Refreshed
+  the MODX cache for the English and Russian manager descriptions. The enabled authorization
+  cases were verified offline on both transports.
