@@ -33,3 +33,14 @@ Based on `main` at `bee373b`.
   architect's stand check.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6200 PHP checks and
   43 Node tests.
+
+## Review
+
+- Deployed the two component files from `0904d9c` to fordev and verified their hashes.
+  Backups are in `.local/fordev-before-0904d9c/`.
+- Native `edit_code` and `edit_file` both reported the expected line count in dry run,
+  rejected an insertion inside a replaced range without changing the revision, and saved
+  the two insertions in request order before the replacement. The file kept its CRLF and
+  final newline. Session undo removed both temporary fixtures.
+- A focused local PHP 8.4.26 check also passed for insertion order, CRLF and refusal of
+  an interior insertion after `expect` relocation.

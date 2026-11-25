@@ -93,7 +93,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 54 | [Rename with references](54-rename.md) | `task/54-rename` | merged |
 | 55 | [Restrict raw SQL to admin tokens](55-query-db-admin.md) | `task/55-query-db-admin` | merged |
 | 56 | [Keep linked page drafts unpublished](56-draft-publication.md) | `task/56-draft-publication` | merged |
-| 57 | [Preserve source lines in combined line edits](57-line-edit-order.md) | `task/57-line-edit-order` | specified |
+| 57 | [Preserve source lines in combined line edits](57-line-edit-order.md) | `task/57-line-edit-order` | merged |
 
 ## Doing several briefs in a row
 
@@ -160,6 +160,10 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 57 is merged locally. fordev has both changed files from `0904d9c`. Backups are in
+  `.local/fordev-before-0904d9c/`. Native `edit_code` and `edit_file` preserved insertion order,
+  rejected interior insertions and left both temporary fixtures clean after session undo.
+  PHP 7.4.33 passed 6200 PHP checks and 43 Node tests. A focused PHP 8.4.26 check passed.
 - Task 56 is merged locally. fordev has the runtime from `7b7ef22`. Verified eight files,
   saved their originals in `.local/fordev-before-7b7ef22/` and checked the updated guide.
   On native MODX 2.8.8, publication and scheduling were refused for a page draft. Editing,
