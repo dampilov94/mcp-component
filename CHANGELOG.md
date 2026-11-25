@@ -282,6 +282,8 @@ After alpha3:
   for draft-only tokens.
 - Open and center the corresponding graph node when a broken link is selected in the manager.
 - Align TV help and input-type hints with the supported API fields and media-source relation.
+- Preserve archived draft links for every retained changeset, including journals with more
+  than 500 archived changesets.
 
 Stage 7 — manager:
 

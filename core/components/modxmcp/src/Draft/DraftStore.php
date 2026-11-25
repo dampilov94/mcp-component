@@ -180,7 +180,7 @@ final class DraftStore {
         try {
             $this->dropGone($context);
             $this->restoreBack($context);
-            $this->pruneArchive($context);
+            $this->pruneArchive();
         } catch (\Throwable $e) {
             $this->modx->log(\modX::LOG_LEVEL_ERROR, '[modxmcp] Could not reconcile the draft links: ' . $e->getMessage());
         }
@@ -225,12 +225,11 @@ final class DraftStore {
     }
 
     /** Archived links whose changeset the retention has removed can never be restored. */
-    private function pruneArchive(Context $context) {
-        $ids = array_map('intval', $this->run('SELECT DISTINCT `changeset_id` FROM ' . $this->t('draft_archive'))->fetchAll(\PDO::FETCH_COLUMN));
-        if (!$ids) { return; }
-        $alive = array_column($context->journal()->changesets(array('ids' => $ids), count($ids)), 'id');
-        foreach (array_diff($ids, array_map('intval', $alive)) as $gone) {
-            $this->run('DELETE FROM ' . $this->t('draft_archive') . ' WHERE `changeset_id` = ?', array($gone));
-        }
+    private function pruneArchive() {
+        $archive = $this->t('draft_archive');
+        $this->run(
+            'DELETE FROM ' . $archive . ' WHERE NOT EXISTS (SELECT 1 FROM ' . $this->t('changesets') . ' c'
+            . ' WHERE c.`id` = ' . $archive . '.`changeset_id`)'
+        );
     }
 }
