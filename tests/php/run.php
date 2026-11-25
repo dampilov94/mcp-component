@@ -7831,6 +7831,24 @@ $dChangesIn = function ($changeset) use ($dCount) { return $dCount('changes', 'c
 $dLast = function () use ($dSite) { $row = $dSite->pdo->query('SELECT * FROM modx_modxmcp_changesets ORDER BY id DESC LIMIT 1')->fetch(PDO::FETCH_ASSOC); $row['id'] = (int) $row['id']; return $row; };
 $dGet = function ($id) use ($call, $dDev) { return $call($dDev, 'get', array('kind' => 'resource', 'id' => $id)); };
 
+// Draft site info shares the ordinary overview and omits details outside the draft scope.
+$draftSiteInfo = $call($dActor(array('scope' => 'draft_only')), 'site_info');
+check('draft-only: site info omits PHP, database, paths and the user count',
+    !array_intersect_key($draftSiteInfo, array('php_version' => true, 'database' => true, 'paths' => true))
+    && !array_key_exists('users', $draftSiteInfo['counts']));
+check('draft-only: site info retains the site and resource overview',
+    $draftSiteInfo['site_name'] === 'Test site' && $draftSiteInfo['site_url'] === 'https://example.test/'
+    && $draftSiteInfo['modx_version'] === '2.8.8-pl' && $draftSiteInfo['modxmcp_version'] === Kernel::VERSION
+    && $draftSiteInfo['counts']['resources'] === 0 && isset($draftSiteInfo['contexts'], $draftSiteInfo['integrations']));
+foreach (array('read', 'content', 'develop', 'admin') as $scope) {
+    $fullSiteInfo = $call($dActor(array('scope' => $scope)), 'site_info');
+    check("site info: {$scope} keeps the full overview",
+        $fullSiteInfo['php_version'] === PHP_VERSION && $fullSiteInfo['database']['table_prefix'] === 'modx_'
+        && $fullSiteInfo['paths']['core'] === $dSite->getOption('core_path') && $fullSiteInfo['counts']['users'] === $dSite->getCount('modUser'));
+    unset($fullSiteInfo['php_version'], $fullSiteInfo['database'], $fullSiteInfo['paths'], $fullSiteInfo['counts']['users']);
+    check("site info: {$scope} shares the same common overview", $fullSiteInfo === $draftSiteInfo);
+}
+
 $dSection = $call($dDev, 'create', array('kind' => 'resource', 'fields' => array('pagetitle' => 'Раздел')));
 $dA = $call($dDev, 'create', array('kind' => 'resource', 'fields' => array('pagetitle' => 'Главная страница', 'alias' => 'glavnaya', 'parent' => $dSection['id'], 'template' => 2,
     'content' => "<h1>Заголовок</h1>\n<p>Старый текст</p>", 'published' => true, 'longtitle' => 'Длинный', 'menuindex' => 3),
