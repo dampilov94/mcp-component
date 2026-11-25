@@ -274,6 +274,8 @@ After alpha3:
 - Preserve chunk references in TV input options when renaming a snippet with the same name.
 - Allow creating and discarding drafts while the original page is open in the manager.
   Keep manager locks on the draft for discard and on both resources for apply.
+- Skip protected static files in `modx_replace` plans and check write policy before applying
+  any replacement in the batch.
 
 Stage 7 — manager:
 
