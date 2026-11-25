@@ -495,6 +495,63 @@ $e = throws('replace: missing static file is refused', ApiException::class, func
 });
 check('replace: missing file identifies object', $e && $e->errorCode === 'validation_failed' && strpos($e->getMessage(), 'chunk:2') !== false);
 
+// A preview contains only matching content that the confirmed replacement can write.
+mkdir($replaceDir . '/core/model', 0700, true);
+$replaceAllowed = $replaceDir . '/allowed-fixture.tpl';
+$replaceOutside = $siteDir . '/replace-outside-fixture.tpl';
+$replaceProtected = $replaceDir . '/core/model/protected-fixture.tpl';
+$replacePolicyText = 'replace-policy-fixture';
+$replaceFixtureBytes = array(
+    $replaceAllowed => $replacePolicyText . ' ' . $replacePolicyText,
+    $replaceOutside => 'Outside fixture text',
+    $replaceProtected => $replacePolicyText,
+);
+foreach ($replaceFixtureBytes as $path => $bytes) { file_put_contents($path, $bytes); }
+$replaceFixtureDefaults = $replaceSite->row('modChunk', 1);
+$replaceSite->store('modChunk', array('id' => 10, 'name' => 'allowed database', 'snippet' => $replacePolicyText) + $replaceFixtureDefaults);
+foreach (array(11 => $replaceAllowed, 12 => $replaceOutside, 13 => $replaceProtected) as $id => $path) {
+    $replaceSite->store('modChunk', array('id' => $id, 'name' => 'static fixture ' . $id, 'snippet' => $id === 12 ? $replacePolicyText : 'Stored copy',
+        'static' => 1, 'static_file' => $path) + $replaceFixtureDefaults);
+}
+$replacePolicyContext = new Context($replaceSite, $dev->token, $dev->corePath, function () {});
+$replacePolicyArgs = array('find' => $replacePolicyText, 'replacement' => 'Updated fixture', 'kinds' => array('chunk'));
+$replacePolicyPlan = $call($replacePolicyContext, 'replace', $replacePolicyArgs + array('dry_run' => true, 'limit' => 2));
+check('replace: protected statics do not affect plan keys, counts or truncation',
+    array_keys($replacePolicyPlan['revisions']) === array('chunk:10', 'chunk:11') && array_column($replacePolicyPlan['objects'], 'id') === array(10, 11)
+    && $replacePolicyPlan['total_occurrences'] === 3 && !$replacePolicyPlan['truncated']);
+check('replace: one warning covers excluded statics without paths',
+    count($replacePolicyContext->warnings) === 1 && strpos($replacePolicyContext->warnings[0], 'modxmcp.static_roots') !== false
+    && strpos($replacePolicyContext->warnings[0], $replaceOutside) === false && strpos($replacePolicyContext->warnings[0], $replaceProtected) === false);
+$replacePolicySearch = $call($replaceDev, 'search', array('query' => $replacePolicyText, 'kinds' => array('chunk')));
+$replacePolicyMatches = array_column($replacePolicySearch['results'], 'match_count', 'id');
+check('replace: ordinary search still matches the outside database copy and the readable protected file',
+    ($replacePolicyMatches[12] ?? null) === 1 && ($replacePolicyMatches[13] ?? null) === 1);
+
+$replacePolicyRows = $replaceSite->tableDump('modChunk');
+$replacePolicyEvents = $replaceSite->events;
+$replacePolicyJournal = $replaceDev->journal()->lastChangesetId();
+foreach (array(12, 13) as $id) {
+    $key = 'chunk:' . $id;
+    $revision = $call($replaceDev, 'get', array('kind' => 'chunk', 'id' => $id))['revision'];
+    $revisions = $replacePolicyPlan['revisions'] + array($key => $revision);
+    $e = throws('replace: a batch with a blocked static file is refused before saving', ApiException::class, function () use ($call, $replaceDev, $replacePolicyArgs, $revisions) {
+        $call($replaceDev, 'replace', $replacePolicyArgs + array('expected_revisions' => $revisions));
+    });
+    check('replace: static policy refusal leaves rows, events and journal intact',
+        $e && $e->errorCode === 'validation_failed' && strpos($e->getMessage(), 'modxmcp.static_roots') !== false
+        && $replaceSite->tableDump('modChunk') === $replacePolicyRows && $replaceSite->events === $replacePolicyEvents
+        && $replaceDev->journal()->lastChangesetId() === $replacePolicyJournal);
+    $revisions[$key] = str_repeat('0', 64);
+    $e = throws('replace: a stale revision still has precedence over the static write policy', ApiException::class, function () use ($call, $replaceDev, $replacePolicyArgs, $revisions) {
+        $call($replaceDev, 'replace', $replacePolicyArgs + array('expected_revisions' => $revisions));
+    });
+    check('replace: revision conflict names the blocked static object', $e && $e->errorCode === 'revision_conflict' && $e->details['changed'] === array($key));
+}
+foreach ($replaceFixtureBytes as $path => $bytes) {
+    check('replace: every static fixture retains its original bytes', file_get_contents($path) === $bytes);
+    unlink($path);
+}
+
 // Find usages: textual references and structural extras on an independent site.
 $usageDir = $siteDir . '/usages';
 mkdir($usageDir . '/core', 0700, true);

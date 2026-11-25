@@ -6,6 +6,7 @@ use ModxMCP\Code\CodeSearch;
 use ModxMCP\Context;
 use ModxMCP\Journal\Snapshot;
 use ModxMCP\Kind\Objects;
+use ModxMCP\Kind\StaticPath;
 use ModxMCP\Schema;
 use ModxMCP\Write\Writer;
 
@@ -78,10 +79,16 @@ final class ReplaceAction extends WriteAction {
             foreach ($selection as $key => $item) {
                 list($kind, $id) = $item;
                 if (!empty($states[$key]['static_file_missing'])) { throw new ApiException('validation_failed', 'Static file is missing: ' . $key); }
+                if (!empty($states[$key]['static_file_outside_roots'])) {
+                    throw new ApiException('validation_failed', 'Static file is outside modxmcp.static_roots or protected: ' . $key);
+                }
                 $column = $kind->column($kind->codeField());
                 $count = 0;
                 $new = $this->replace($states[$key]['fields'][$column], $args, $count);
                 if ($count) {
+                    if (!empty($states[$key]['fields'][$kind->column('static')])) {
+                        Objects::assertStaticWrite($context, $kind, Objects::resolveKey($context, $kind, $id), array($column => $new));
+                    }
                     try { Objects::lint($context, $kind, array($column => $new)); }
                     catch (ApiException $e) {
                         if ($e->errorCode === 'lint_failed') { $e->details['object'] = $key; }
@@ -112,14 +119,17 @@ final class ReplaceAction extends WriteAction {
         $sensitive = !isset($args['case_sensitive']) || $args['case_sensitive'];
         $objects = array();
         $truncated = false;
+        $skippedStatic = false;
         foreach ($kinds as $kind) {
             $hits = array();
             foreach (CodeSearch::objects($context, $kind, $args['find']) as $entry) {
                 list($object, $content) = $entry;
                 if ($content[3]) { continue; }
+                if ($content[4]) { $skippedStatic = true; continue; }
                 $count = 0;
                 $this->replace($content[0], $args, $count);
                 if (!$count) { continue; }
+                if ($content[1] && !StaticPath::writable($context->modx, $content[2])) { $skippedStatic = true; continue; }
                 if (count($objects) + count($hits) === $limit) { $truncated = true; break; }
                 $id = (int) $object->get('id');
                 $matches = array();
@@ -135,6 +145,9 @@ final class ReplaceAction extends WriteAction {
             usort($hits, function ($a, $b) { return strcmp($a['name'], $b['name']) ?: $a['id'] <=> $b['id']; });
             $objects = array_merge($objects, $hits);
             if ($truncated) { break; }
+        }
+        if ($skippedStatic) {
+            $context->warnings[] = 'Some static elements were skipped because their files are outside modxmcp.static_roots or protected from writes.';
         }
         $revisions = array();
         $total = 0;

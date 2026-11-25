@@ -17,3 +17,18 @@ the static write guard in `Objects`.
   tests. Run `npm run check` and `npm test` on PHP 7.4. Scope covers `modx_replace` only.
 
 The architect will update the guide and verify the ordinary replacement flow on fordev.
+
+## Report
+
+Based on `main` at `485ef1d`.
+
+- `ReplaceAction.php` skips outside-root static elements before matching, excludes
+  readable matches that fail the static write policy, and emits one path-free warning.
+  Confirmation checks revisions first, then validates static paths before saving any
+  object.
+- The fake MODX fixtures use harmless temporary files to cover the preview count and
+  limit, independent search behavior, policy refusal before saves, and priority of a
+  stale revision. They also check the rows, journal, events and file bytes after refusal.
+  Native static writes and undo are covered in the architect's verification.
+- `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6252 PHP checks and
+  43 Node tests.
