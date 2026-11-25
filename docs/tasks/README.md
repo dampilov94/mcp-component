@@ -97,7 +97,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 58 | [Refuse oversized undo selections](58-undo-selection-limit.md) | `task/58-undo-selection-limit` | merged |
 | 59 | [Match rename revisions to the current plan](59-rename-revision-selection.md) | `task/59-rename-revision-selection` | merged |
 | 60 | [Preserve chunk links during snippet rename](60-snippet-rename-tv-options.md) | `task/60-snippet-rename-tv-options` | merged |
-| 61 | [Honor draft manager lock settings](61-draft-manager-locks.md) | `task/61-draft-manager-locks` | specified |
+| 61 | [Honor draft manager lock settings](61-draft-manager-locks.md) | `task/61-draft-manager-locks` | merged |
 
 ## Doing several briefs in a row
 
@@ -164,6 +164,10 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 61 is merged locally. fordev has `InvokeAction.php` from `e9a3556`, with a backup in
+  `.local/fordev-before-e9a3556/`. The live draft creation, discard and cleanup passed.
+  Native MODX 2.8.8 confirmed that creation and discard preserve a locked original and
+  that discard still protects a locked draft. PHP 7.4.33 passed 6238 PHP checks and 43 Node tests.
 - Task 60 is merged locally. fordev has `Rename.php` from `74728bd`, with a backup in
   `.local/fordev-before-74728bd/`. Native snippet rename changed the snippet call and
   preserved the chunk and TV options. Undo and fixture cleanup passed. PHP 7.4.33 passed

@@ -30,3 +30,12 @@ Based on `main` at `777fe1c`.
   verification.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6238 PHP checks and
   43 Node tests.
+
+## Review
+
+- Native MODX 2.8.8 verified creation by a draft-only token and confirmed discard while
+  the original stayed locked and kept its revision. Both discard routes respected the
+  draft lock, and apply respected the original lock. Plans showed only relevant locks.
+- Deployed `InvokeAction.php` from `e9a3556` to fordev and verified its hash. Its backup is
+  in `.local/fordev-before-e9a3556/`. The API created the draft, planned and confirmed
+  discard, then removed the temporary objects with session undo.
