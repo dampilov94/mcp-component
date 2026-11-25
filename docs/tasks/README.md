@@ -92,6 +92,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 53 | [miniShop2 vendors, deliveries, payments](53-ms2-references.md) | `task/53-ms2-references` | merged |
 | 54 | [Rename with references](54-rename.md) | `task/54-rename` | merged |
 | 55 | [Restrict raw SQL to admin tokens](55-query-db-admin.md) | `task/55-query-db-admin` | merged |
+| 56 | [Keep linked page drafts unpublished](56-draft-publication.md) | `task/56-draft-publication` | specified |
 
 ## Doing several briefs in a row
 
