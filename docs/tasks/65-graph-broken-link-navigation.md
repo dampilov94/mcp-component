@@ -11,3 +11,15 @@ and the graph's `ingest`, `renderIssues` and click handler in `graph.js`.
 - Run `npm run check` and `npm test`. The architect will exercise the sidebar in a browser
   with same-named missing elements, a filtered node and an unused element, then verify the
   deployed asset on fordev.
+
+## Report
+
+Based on `main` at `0536135`.
+
+- `graph.js` uses the indexes built by `ingest` to connect a broken-link row to its
+  placeholder by missing kind and name. Rows whose source node is absent still have
+  no target. Unused rows keep resolving to real nodes through the existing index.
+- `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6274 PHP checks and
+  43 Node tests.
+- The architect's Chrome fixture verified filtered, duplicate, same-name,
+  absent-source and unused rows through their browser click handlers.
