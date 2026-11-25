@@ -1273,7 +1273,11 @@ class modX extends xPDO {
             foreach ($groups as $group) {
                 $any = false;
                 foreach ($group as $key => $value) {
-                    if (self::likes($row, preg_replace('/^OR:/', '', $key), $value)) { $any = true; }
+                    $field = preg_replace('/^OR:/', '', $key);
+                    $matches = substr($field, -5) === ':LIKE'
+                        ? self::likes($row, $field, $value)
+                        : isset($row[$field]) && (string) $row[$field] === (string) $value;
+                    if ($matches) { $any = true; break; }
                 }
                 if (!$any) { continue 2; }
             }

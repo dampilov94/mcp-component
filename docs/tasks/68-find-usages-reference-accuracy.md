@@ -24,3 +24,26 @@ Branch `task/68-find-usages-reference-accuracy` from local `main` after task 67.
 
 The architect will update the guide/changelog and check genuine and ignored references
 on fordev with a temporary fixture.
+
+## Report
+
+Based on `main` at `42af966`.
+
+- `Usages.php` preserves text match categories and line positions while masking
+  comments and ignore blocks. It uses Unicode name boundaries for valid text and
+  falls back to byte-wise matching for invalid UTF-8. Template and TV argument
+  keys are case-insensitive, while names are case-sensitive.
+- The lookup adds default properties, property sets, TV bindings and inline MIGX,
+  visible template settings, and miniShop2 mail-body references. Text and stored
+  matches share their source row and only the first five matches are shown per
+  source. The setting row uses its key and a field label. `FindUsagesAction.php`
+  describes these sources and delete previews continue to use the same lookup.
+- `ReferenceRewriter.php` exposes the ignored spans for lookup, and
+  `IntegrationReferences.php` exposes the existing MIGX walker for inline options.
+- The fake MODX fixture tests syntax boundaries, line numbers, combined sources,
+  access filtering, limits, and the compact delete preview. It uses a synthetic
+  miniShop2 order-status row. `FakeModx.php` handles equality in grouped conditions
+  for that query. The architect also verified text, default properties, TV options,
+  the setting key and the delete preview on native MODX 2.8.8.
+- `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6288 PHP checks and
+  43 Node tests.

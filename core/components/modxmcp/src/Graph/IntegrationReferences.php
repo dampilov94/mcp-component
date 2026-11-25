@@ -32,9 +32,10 @@ final class IntegrationReferences {
         } catch (\Throwable $e) { /* The add-on or its tables may be absent. */ }
     }
 
-    private static function migxReferences($value, $depth = 0): iterable {
+    public static function migxReferences($value, $depth = 0): iterable {
         if ($depth >= 16) { return; }
         if (is_string($value) && preg_match('/^\s*[\[{]/', $value)) { $value = json_decode($value, true); }
+        if ($value instanceof \stdClass) { $value = (array) $value; }
         if (!is_array($value)) { return; }
         foreach ($value as $field => $item) {
             if (is_string($item) && in_array($field, array('inputTV', 'renderchunktpl', 'chunk', 'formtabs_chunk'), true)) {

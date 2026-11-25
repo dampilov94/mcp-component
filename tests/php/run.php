@@ -649,6 +649,80 @@ $lookupDenied = new Context($usageSite, array('scope' => 'admin', 'denied_groups
 $lookupFailure = $call($lookupDenied, 'delete', array('kind' => 'chunk', 'id' => 12, 'dry_run' => true));
 check('delete usages: lookup failure preserves dry run', $lookupFailure['dry_run'] && !isset($lookupFailure['usages']) && count($lookupDenied->warnings) === 1);
 
+$usageTarget = array('kind' => 'chunk', 'id' => 211);
+$usageSite->store('modChunk', array('id' => 211, 'name' => 'usageTarget', 'snippet' => ''));
+$usageMixedText = <<<'CODE'
+[[$usageTarget/long]] [[$usageTargetЖ]] [[$usageTarget٢]]
+[[- [[$usageTarget]]
+[[other? &tpl=`usageTarget`]] ]]
+{* {include 'usageTarget'} *}
+{ignore}
+getChunk('usageTarget')
+{/ignore}
+[[other? &text=`[[- [[$usageTarget]] ]]`]]
+[[$usageTarget]]
+{'rowTpl' => 'usageTarget'}
+{'ROWtpl' => 'UsageTarget'}
+&INCLUDETVS=`prefix/image,image/long,imageЖ`
+&INCLUDETVS=`image`
+CODE;
+$usageMixedText = "[[\$usageTarget\u{0301}]]\r" . str_replace("\n", "\r\n", $usageMixedText);
+$usageSite->store('modChunk', array('id' => 212, 'name' => 'Mixed usages', 'snippet' => $usageMixedText,
+    'properties' => array('rowTpl' => array('name' => 'rowTpl', 'value' => 'usageTarget'), 'mode' => 'usageTarget')));
+$usageByteFile = $usageDir . '/byte-fixture.tpl';
+file_put_contents($usageByteFile, "\xff\n[[\$usageTarget]]");
+$usageSite->store('modChunk', array('id' => 213, 'name' => 'Invalid UTF-8', 'snippet' => '', 'static' => 1, 'static_file' => $usageByteFile));
+$usageSite->store('modTemplateVar', array('id' => 214, 'name' => 'Picker', 'elements' => '@CHUNK usageTarget',
+    'default_text' => '@CHUNK usageTarget/long', 'properties' => array('rowTpl' => 'usageTarget'),
+    'input_properties' => array('columns' => '[{"renderchunktpl":"@CHUNK usageTarget","inputTV":"image"}]')));
+$usageSite->store('modPropertySet', array('id' => 215, 'name' => 'Picker options', 'properties' => array('RowTPL' => 'usageTarget', 'caption' => 'usageTarget')));
+$usageSite->store('modSystemSetting', array('key' => 'site.usage_template', 'value' => ' usageTarget ', 'xtype' => 'textfield'));
+$usageSite->store('modSystemSetting', array('key' => 'site.usage_secret_tpl', 'value' => 'usageTarget', 'xtype' => 'text-password'));
+$usageSite->store('modSystemSetting', array('key' => 'site.unrelated', 'value' => 'usageTarget', 'xtype' => 'textfield'));
+
+mkdir($usageDir . '/core/components/minishop2/model/minishop2', 0700, true);
+file_put_contents($usageDir . '/core/components/minishop2/model/minishop2/minishop2.class.php', "<?php\n");
+$usageSite->store('modNamespace', array('name' => 'minishop2'));
+$usageSite->store('msOrderStatus', array('id' => 216, 'name' => 'Fixture status', 'body_user' => 211, 'body_manager' => 211));
+$usageSite->store('msOrderStatus', array('id' => 217, 'name' => 'Another status', 'body_user' => 212, 'body_manager' => 213));
+$structuredRead = new Context($usageSite, array('scope' => 'read') + $dev->token, $dev->corePath, function () {});
+$structuredDevelop = new Context($usageSite, $dev->token, $dev->corePath, function () {});
+$structured = $call($structuredRead, 'find_usages', $usageTarget);
+check('usages: each textual or stored source appears once in order',
+    $structured['objects'] === 6 && !$structured['truncated']
+    && array_column($structured['usages'], 'kind') === array('chunk', 'chunk', 'tv', 'property_set', 'system_setting', 'ms2_order_status'));
+$mixed = $structured['usages'][1];
+check('usages: comment masking, Unicode name endings and cased keys preserve active line numbers',
+    $mixed['id'] === 212 && $mixed['match_count'] === 3 && array_column($mixed['matches'], 'line') === array(10, 11)
+    && array_column($mixed['matches'], 'via') === array('tag', 'fenom', 'property'));
+check('usages: invalid UTF-8 falls back to byte-wise matching',
+    $structured['usages'][0]['id'] === 213 && $structured['usages'][0]['matches'][0]['line'] === 2);
+check('usages: TV default properties, bindings and nested MIGX keys share one row',
+    $structured['usages'][2]['id'] === 214 && $structured['usages'][2]['match_count'] === 3
+    && array_column($structured['usages'][2]['matches'], 'via') === array('property', 'binding', 'migx'));
+check('usages: property sets, settings and order-status rows reveal reference labels only',
+    $structured['usages'][3]['matches'] === array(array('text' => 'properties.RowTPL', 'via' => 'property'))
+    && $structured['usages'][4]['key'] === 'site.usage_template' && !isset($structured['usages'][4]['id'])
+    && $structured['usages'][4]['matches'] === array(array('text' => 'value', 'via' => 'setting'))
+    && $structured['usages'][5]['id'] === 216 && array_column($structured['usages'][5]['matches'], 'text') === array('body_user', 'body_manager'));
+$tvStructured = $call($structuredRead, 'find_usages', array('kind' => 'tv', 'id' => 14));
+$tvMixed = array_values(array_filter($tvStructured['usages'], function ($usage) { return $usage['id'] === 212 || $usage['id'] === 214; }));
+check('usages: cased TV argument keys match whole names, plus inline MIGX inputTV',
+    array_column($tvMixed, 'match_count') === array(1, 1)
+    && $tvMixed[0]['matches'][0]['via'] === 'property' && $tvMixed[0]['matches'][0]['line'] === 14
+    && $tvMixed[1]['matches'][0]['via'] === 'migx');
+$structuredDenied = new Context($usageSite, array('scope' => 'read', 'denied_groups' => array('minishop2', 'settings', 'property_sets')) + $dev->token, $dev->corePath, function () {});
+check('usages: new source records honor read groups', array_column($call($structuredDenied, 'find_usages', $usageTarget)['usages'], 'kind') === array('chunk', 'chunk', 'tv'));
+$structuredCapped = $call($structuredRead, 'find_usages', $usageTarget + array('limit' => 3));
+check('usages: the limit counts unique source objects across text and stored references',
+    $structuredCapped['truncated'] && $structuredCapped['usages'] === array_slice($structured['usages'], 0, 3));
+$structuredJournal = $structuredDevelop->journal()->lastChangesetId();
+$structuredDelete = $call($structuredDevelop, 'delete', $usageTarget + array('dry_run' => true));
+check('delete usages: preview reports the same unique sources and their identities',
+    $structuredDelete['warning'] === 'Still used in 6 object(s); deleting it will break them.'
+    && $structuredDelete['usages']['items'] === array_map(function ($usage) { unset($usage['matches']); return $usage; }, $structured['usages'])
+    && $structuredDevelop->journal()->lastChangesetId() === $structuredJournal && $usageSite->row('modChunk', 211) !== null);
+
 // Read log is developer-only and reads the configured MODX cache path.
 mkdir($site->getCachePath() . 'logs', 0700, true);
 file_put_contents($site->getCachePath() . 'logs/error.log', "[2026-01-01 10:00:00] (ERROR @ fake) action log\n");
