@@ -271,6 +271,7 @@ After alpha3:
   manager report the limit before making changes.
 - Require the exact planned revision keys when confirming `rename` and reject extra keys
   before locking objects or touching the journal.
+- Preserve chunk references in TV input options when renaming a snippet with the same name.
 
 Stage 7 — manager:
 

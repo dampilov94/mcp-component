@@ -10461,13 +10461,21 @@ $call($rnDev, 'undo', array('changeset_id' => $rnDone['changeset_id'], 'confirm'
 check('rename: undo puts every object and the file back', $rnTables() == $rnBeforeConfirm && $rnSite->row('modChunk', 10)['name'] === 'card');
 
 // a snippet
+$rnStore('chunk', array('id' => 21, 'name' => 'lister', 'snippet' => '<p>Chunk template</p>'));
+$rnStore('tv', array('id' => 42, 'name' => 'lister_template', 'type' => 'migx', 'input_properties' => array('renderchunktpl' => '@CHUNK lister')));
+$rnSameNamedChunk = $rnSite->row('modChunk', 21);
+$rnChunkTv = $rnSite->row('modTemplateVar', 42);
 $rnSnippetBefore = $rnTables();
 $rnSnPlan = $rnOp($rnDev, 'snippet', 31, array('new_name' => 'job'));
 check('rename snippet: the plan lists the objects with exact calls', array_column($rnSnPlan['references'], 'id', 'kind') === array('chunk' => 18, 'plugin' => 50) && $rnSnPlan['total_changes'] === 5 && $rnTables() == $rnSnippetBefore);
+check('rename snippet: a same-named chunk and its TV option are outside the plan',
+    !isset($rnSnPlan['revisions']['chunk:21']) && !isset($rnSnPlan['revisions']['tv:42']));
 $rnSnDone = $rnOp($rnDev, 'snippet', 31, array('new_name' => 'job', 'confirm' => true, 'expected_revisions' => $rnSnPlan['revisions']));
 check('rename snippet: tags, Fenom and PHP calls are rewritten, other tag types and longer names stay', $rnSite->row('modSnippet', 31)['name'] === 'job'
     && $rnSite->row('modChunk', 18)['snippet'] === "[[job? &tpl=`card`]] [[!job]] [[lister.more]] [[\$lister]] [[*lister]] {'job' | snippet} {\$_modx->runSnippet('job')}"
     && $rnSite->row('modPlugin', 50)['plugincode'] === "\$modx->getChunk('card'); \$modx->runSnippet('job'); \$r->getTVValue('card'); \$r->getTVValue('price');" && $rnSnDone['references_rewritten'] === 5 && $rnSnDone['objects_rewritten'] === 2);
+check('rename snippet: the chunk and the TV option keep the original chunk reference',
+    $rnSite->row('modChunk', 21) === $rnSameNamedChunk && $rnSite->row('modTemplateVar', 42) === $rnChunkTv);
 $call($rnDev, 'undo', array('changeset_id' => $rnSnDone['changeset_id'], 'confirm' => true));
 check('rename snippet: undo restores the snippet and the callers', $rnTables() == $rnSnippetBefore);
 

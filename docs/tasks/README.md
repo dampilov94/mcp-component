@@ -96,7 +96,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 57 | [Preserve source lines in combined line edits](57-line-edit-order.md) | `task/57-line-edit-order` | merged |
 | 58 | [Refuse oversized undo selections](58-undo-selection-limit.md) | `task/58-undo-selection-limit` | merged |
 | 59 | [Match rename revisions to the current plan](59-rename-revision-selection.md) | `task/59-rename-revision-selection` | merged |
-| 60 | [Preserve chunk links during snippet rename](60-snippet-rename-tv-options.md) | `task/60-snippet-rename-tv-options` | specified |
+| 60 | [Preserve chunk links during snippet rename](60-snippet-rename-tv-options.md) | `task/60-snippet-rename-tv-options` | merged |
 
 ## Doing several briefs in a row
 
@@ -163,6 +163,10 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 60 is merged locally. fordev has `Rename.php` from `74728bd`, with a backup in
+  `.local/fordev-before-74728bd/`. Native snippet rename changed the snippet call and
+  preserved the chunk and TV options. Undo and fixture cleanup passed. PHP 7.4.33 passed
+  6232 PHP checks and 43 Node tests.
 - Task 59 is merged locally. fordev has four updated files from `0c7db60`, with originals
   in `.local/fordev-before-0c7db60/`. The stand refused an extra revision without object or
   journal writes, accepted the exact rename map and removed all fixtures through undo.

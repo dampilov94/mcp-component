@@ -250,7 +250,7 @@ final class Rename {
         }
 
         // ---- TVs: input options and bindings; MIGX configurations ----
-        $tvKind = self::writable($context, 'tv');
+        $tvKind = $what === 'snippet' ? null : self::writable($context, 'tv');
         if ($tvKind) {
             foreach ($modx->getCollection('modTemplateVar') as $tv) {
                 $label = (string) $tv->get('name');

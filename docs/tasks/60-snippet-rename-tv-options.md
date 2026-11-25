@@ -13,3 +13,25 @@ Branch `task/60-snippet-rename-tv-options` from local `main` after task 59. Read
   reference tests. Run `npm run check` and `npm test` on PHP 7.4.
 
 The architect will verify the behavior on fordev and update the changelog.
+
+## Report
+
+Based on `main` at `e890e97`.
+
+- `Rename.php` skips the TV input-property pass for snippet renames in the collector shared
+  by planning and confirmation. Chunk and TV renames still use their existing rules.
+- `tests/php/run.php` extends the fake MODX fixture with a same-named chunk and a MIGX TV
+  option pointing to it. Both are absent from the snippet plan and retain their stored
+  values through confirmation. The explicit snippet calls are rewritten and restored by undo.
+  Native MODX storage is covered by the architect's stand check.
+- `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6232 PHP checks and
+  43 Node tests.
+
+## Review
+
+- Deployed `Rename.php` from `74728bd` to fordev and verified the hash. The original is
+  in `.local/fordev-before-74728bd/`.
+- The fordev plan listed the snippet and its caller. Confirmation rewrote the snippet
+  call while preserving the same-named chunk, the chunk tag and direct and nested TV
+  input options. Undo restored the call and the original name. Session undo removed all
+  four temporary objects.
