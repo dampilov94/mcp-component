@@ -104,6 +104,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 65 | [Open broken-link nodes from the graph sidebar](65-graph-broken-link-navigation.md) | `task/65-graph-broken-link-navigation` | merged |
 | 66 | [Align TV input help with the API](66-tv-input-help.md) | `task/66-tv-input-help` | merged |
 | 67 | [Keep live draft archive links during cleanup](67-draft-archive-retention.md) | `task/67-draft-archive-retention` | merged |
+| 68 | [Find active references before deleting elements](68-find-usages-reference-accuracy.md) | `task/68-find-usages-reference-accuracy` | specified |
 
 ## Doing several briefs in a row
 
