@@ -100,6 +100,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 61 | [Honor draft manager lock settings](61-draft-manager-locks.md) | `task/61-draft-manager-locks` | merged |
 | 62 | [Keep protected static elements out of replace plans](62-replace-static-path-plan.md) | `task/62-replace-static-path-plan` | merged |
 | 63 | [Keep write previews out of the change journal](63-preview-journal.md) | `task/63-preview-journal` | merged |
+| 64 | [Limit site info for draft-only tokens](64-draft-site-info.md) | `task/64-draft-site-info` | specified |
 
 ## Doing several briefs in a row
 
