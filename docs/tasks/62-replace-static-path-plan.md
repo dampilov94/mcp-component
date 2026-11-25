@@ -32,3 +32,12 @@ Based on `main` at `485ef1d`.
   Native static writes and undo are covered in the architect's verification.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6252 PHP checks and
   43 Node tests.
+
+## Review
+
+- Native MODX 2.8.8 excluded an outside-root static file and emitted one warning without
+  its path. Confirmation with a mixed selection left both files untouched. A valid plan
+  replaced only the allowed file, and undo restored its original bytes.
+- Deployed two files from `49f4fce` to fordev, verified their hashes and saved backups in
+  `.local/fordev-before-49f4fce/`. The API served the updated guide and completed the
+  preview, confirmation and undo cycle. Session undo removed the temporary chunk.
