@@ -95,7 +95,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 56 | [Keep linked page drafts unpublished](56-draft-publication.md) | `task/56-draft-publication` | merged |
 | 57 | [Preserve source lines in combined line edits](57-line-edit-order.md) | `task/57-line-edit-order` | merged |
 | 58 | [Refuse oversized undo selections](58-undo-selection-limit.md) | `task/58-undo-selection-limit` | merged |
-| 59 | [Match rename revisions to the current plan](59-rename-revision-selection.md) | `task/59-rename-revision-selection` | specified |
+| 59 | [Match rename revisions to the current plan](59-rename-revision-selection.md) | `task/59-rename-revision-selection` | merged |
 
 ## Doing several briefs in a row
 
@@ -162,6 +162,10 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 59 is merged locally. fordev has four updated files from `0c7db60`, with originals
+  in `.local/fordev-before-0c7db60/`. The stand refused an extra revision without object or
+  journal writes, accepted the exact rename map and removed all fixtures through undo.
+  PHP 7.4.33 passed 6230 PHP checks and 43 Node tests.
 - Task 58 is merged locally. fordev has the three updated files from `0d5f260`, with originals
   in `.local/fordev-before-0d5f260/`. A small session was planned in full and undone on fordev.
   Disposable MODX 2.8.8 and MariaDB confirmed the 500-change limit and preserved state on

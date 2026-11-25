@@ -75,14 +75,14 @@ final class InvokeAction extends WriteAction {
             });
             return $meta + array('changeset_id' => $info['changeset_id'], 'reversible' => false) + $result;
         }
-        $mutate = function ($tx) use ($context, $kind, $meta, $handler, $values, $key, $args) {
-            $object = null;
-            if ($key !== null) {
+        $handlerTouchesTarget = !empty($spec['handler_touches_target']);
+        $mutate = function ($tx) use ($context, $kind, $meta, $handler, $values, $key, $args, $handlerTouchesTarget) {
+            if ($key !== null && !$handlerTouchesTarget) {
                 if ($tx->touch($kind, $key) === null) { throw new ApiException('not_found', 'The target object no longer exists.'); }
                 // An operation that does not change the object it is called on (a draft is made of a page) leaves a person's open page alone.
                 if (!isset($spec['check_open']) || $spec['check_open']) { Objects::assertNotOpen($context, $kind, $key, $args); }
-                $object = Objects::resolveKey($context, $kind, $key);
             }
+            $object = $key === null ? null : Objects::resolveKey($context, $kind, $key);
             $result = $kind->$handler($context, $tx, $object, $values);
             // A handler may name its own changeset summary.
             $summary = isset($result['summary']) ? (string) $result['summary'] : $meta['op'] . ' ' . $meta['kind'] . ($key !== null ? ' ' . $key : '');

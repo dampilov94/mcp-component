@@ -313,9 +313,10 @@ newly protected key can prevent restoration. Create and manage definitions in Cl
   together with its exact references (tags, template parameters, Fenom and PHP calls, default
   properties, MIGX). Without `confirm` it returns the plan: per object the lines with the old and
   the new text, the references that cannot be rewritten safely (`manual`) and `revisions`. Confirm with
-  `confirm: true, expected_revisions: <revisions>`: one changeset, refused if anything changed
-  meanwhile, one `modx_undo` reverts it. A static element keeps its file name; TV values on pages are
-  stored by id and stay.
+  `confirm: true, expected_revisions: <revisions>`. Pass the complete revisions map from the plan
+  without adding keys. Run the plan again if its targets or their revisions change. The rename
+  records one changeset, and one `modx_undo` reverts it. A static element keeps its file name, and
+  TV values on pages stay with their IDs.
 - `modx_replace {find, replacement, dry_run: true}` shows what would change and returns
   `revisions`; call it again with `expected_revisions: <that map>` to apply. Everything is
   one changeset: if any object changed in between or the result would break PHP, nothing
