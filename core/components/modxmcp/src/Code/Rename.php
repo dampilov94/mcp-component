@@ -76,35 +76,39 @@ final class Rename {
     }
 
     /**
-     * Rename and rewrite inside the open transaction of modx_invoke. The plan is made again; it must list only objects of the
-     * reviewed plan, and none of them may have changed since.
+     * Rename and rewrite inside the transaction of modx_invoke. The reviewed revisions must cover exactly the current
+     * plan, and all revisions are checked under the object locks.
      */
     public static function apply(Context $context, Transaction $tx, Kind $kind, $object, array $args) {
         if (!isset($args['expected_revisions']) || (!is_array($args['expected_revisions']) && !is_object($args['expected_revisions']))) {
             throw new ApiException('validation_failed', 'Run the operation without confirm first, then pass the revisions of its plan as expected_revisions.');
         }
         $expected = (array) $args['expected_revisions'];
+        $limit = self::OBJECT_LIMIT + 1;
+        if (count($expected) > $limit) {
+            throw new ApiException('validation_failed', "At most {$limit} expected_revisions are allowed.");
+        }
         $newName = self::checkName($kind, $object, isset($args['new_name']) ? $args['new_name'] : '');
         $old = (string) $kind->value($object, $kind->nameField());
         $id = $kind->keyOf($object);
         $found = self::collect($context, $kind, $object, $old, $newName);
         $selfKey = $kind->name() . ':' . $id;
-        $wanted = array_values(array_unique(array_merge(array_keys($found['targets']), array($selfKey))));
-        $unexpected = array_values(array_diff($wanted, array_keys($expected)));
-        if ($unexpected) {
-            throw new ApiException('revision_conflict', 'References appeared since the plan. Run the operation without confirm again.', array('changed' => $unexpected));
+        $planned = array($selfKey => array('kind' => $kind, 'id' => $id)) + $found['targets'];
+        $missing = array_keys(array_diff_key($planned, $expected));
+        if ($missing) {
+            throw new ApiException('revision_conflict', 'The reviewed revisions do not cover the current plan. Run the operation without confirm again.', array('changed' => $missing));
+        }
+        if (array_diff_key($expected, $planned)) {
+            throw new ApiException('validation_failed', 'expected_revisions includes objects outside the current plan. Run the operation without confirm again.');
         }
         $changed = array();
-        foreach ($expected as $key => $revision) {
-            if (!preg_match('/^([a-z_0-9]+):([^:\s]+)$/D', (string) $key, $m) || ($holder = $context->kinds->get($m[1])) === null) {
-                throw new ApiException('validation_failed', 'Invalid expected_revisions entry: ' . $key . '. Use the map of the plan.');
-            }
-            $state = $tx->touch($holder, $holder->normalizeKey($m[2]));
-            if ($state === null || !is_string($revision) || Snapshot::revision($state) !== $revision) { $changed[] = (string) $key; }
+        foreach ($planned as $key => $target) {
+            $state = $tx->touch($target['kind'], $target['id']);
+            if ($state === null || Snapshot::revision($state) !== $expected[$key]) { $changed[] = $key; }
         }
         if ($changed) { throw new ApiException('revision_conflict', 'Reviewed objects changed. Run the operation without confirm again.', array('changed' => $changed)); }
         // One changeset: an object that is open in the manager stops all of it.
-        foreach ($found['targets'] as $target) { Objects::assertNotOpen($context, $target['kind'], $target['id'], $args); }
+        foreach ($planned as $target) { Objects::assertNotOpen($context, $target['kind'], $target['id'], $args); }
 
         $written = 0;
         $references = 0;

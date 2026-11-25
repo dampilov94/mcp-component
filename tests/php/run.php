@@ -10391,8 +10391,40 @@ $rnPlan = $rnOp($rnDev, 'chunk', 10, array('new_name' => 'tile'));
 $rnBeforeConfirm = $rnTables();
 $rnChangesetsBefore = $rnChangesets();
 
-// the confirm: one changeset
-$rnDone = $rnOp($rnDev, 'chunk', 10, array('new_name' => 'tile', 'confirm' => true, 'expected_revisions' => $rnPlan['revisions']));
+// A benign non-target chunk cannot be included in the revision map or trigger a lock.
+$rnConfirm = array('new_name' => 'tile', 'confirm' => true);
+$rnSurplus = $rnPlan['revisions'] + array('chunk:11' => $call($rnDev, 'get', array('kind' => 'chunk', 'id' => 11))['revision']);
+$rnMissing = array_diff_key($rnPlan['revisions'], array('chunk:10' => true));
+$rnOtherWriter = new ModxMCP\Write\Lock($rnDev->dataDir() . '/locks');
+foreach (array_keys($rnSurplus) as $key) { $rnOtherWriter->acquire($key); }
+try {
+    $e = throws('rename: a surplus revision is refused before taking any locks', ApiException::class, function () use ($rnOp, $rnDev, $rnConfirm, $rnSurplus) {
+        $rnOp($rnDev, 'chunk', 10, $rnConfirm + array('expected_revisions' => $rnSurplus), array('force' => true));
+    });
+    check('rename: a benign non-target revision is a validation error without changes',
+        $e && $e->errorCode === 'validation_failed' && strpos($e->getMessage(), 'expected_revisions') !== false);
+    $e = throws('rename: missing primary revision is refused before taking any locks', ApiException::class, function () use ($rnOp, $rnDev, $rnConfirm, $rnMissing) {
+        $rnOp($rnDev, 'chunk', 10, $rnConfirm + array('expected_revisions' => $rnMissing));
+    });
+    check('rename: a missing primary revision is a revision conflict', $e && $e->errorCode === 'revision_conflict' && $e->details['changed'] === array('chunk:10'));
+} finally {
+    $rnOtherWriter->releaseAll();
+}
+check('rename: rejected revision maps leave objects and journal unchanged', $rnTables() === $rnBeforeConfirm && $rnChangesets() === $rnChangesetsBefore);
+
+// The exact plan still observes manager locks and can be confirmed with force as before.
+$rnConfirm['expected_revisions'] = $rnPlan['revisions'];
+$rnSite->store('modUser', array('id' => 10, 'username' => 'Rename reviewer'));
+$rnSite->lockResource(60, 10);
+$e = throws('rename: exact map refuses an open rewrite target', ApiException::class, function () use ($rnOp, $rnDev, $rnConfirm) {
+    $rnOp($rnDev, 'chunk', 10, $rnConfirm);
+});
+check('rename: the manager lock leaves objects and journal unchanged',
+    $e && $e->errorCode === 'locked' && $e->details['reason'] === 'open_in_manager' && $rnTables() === $rnBeforeConfirm && $rnChangesets() === $rnChangesetsBefore);
+$rnForce = $rnActor();
+$rnDone = $rnOp($rnForce, 'chunk', 10, $rnConfirm, array('force' => true));
+check('rename: force with the exact map proceeds with the manager warning', count($rnForce->warnings) === 1 && strpos($rnForce->warnings[0], 'Rename reviewer') !== false);
+$rnSite->unlockResource(60);
 $rnChanges = $rnDev->journal()->changes(array($rnDone['changeset_id']));
 $rnChangedKeys = array_map(function ($c) { return $c['kind'] . ':' . $c['object_key']; }, $rnChanges);
 sort($rnChangedKeys);

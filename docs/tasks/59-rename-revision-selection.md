@@ -17,3 +17,17 @@ Branch `task/59-rename-revision-selection` from local `main` after task 58. Read
   undo. Run `npm run check` and `npm test` with PHP 7.4.
 
 The architect will update the guide and verify the confirmed rename and cleanup on fordev.
+
+## Report
+
+Based on `main` at `a579725`.
+
+- `Rename.php` compares the submitted revision keys with the current writable rewrite
+  targets and renamed element. It allows 501 entries and rejects missing or surplus keys
+  before taking locks. Revision and manager lock checks use the planned kinds and IDs.
+- `RenameOperation.php` opts into managing its own target touch in `InvokeAction.php`.
+- The fake MODX checks cover a benign surplus chunk, a missing primary revision and
+  rejection before lock acquisition. They verify the exact map with a manager-locked page,
+  a successful forced rename and undo. Native processor behavior is part of the stand check.
+- `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6230 PHP checks and
+  43 Node tests.
