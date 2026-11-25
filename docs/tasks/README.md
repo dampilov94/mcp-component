@@ -102,6 +102,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 63 | [Keep write previews out of the change journal](63-preview-journal.md) | `task/63-preview-journal` | merged |
 | 64 | [Limit site info for draft-only tokens](64-draft-site-info.md) | `task/64-draft-site-info` | merged |
 | 65 | [Open broken-link nodes from the graph sidebar](65-graph-broken-link-navigation.md) | `task/65-graph-broken-link-navigation` | merged |
+| 66 | [Align TV input help with the API](66-tv-input-help.md) | `task/66-tv-input-help` | specified |
 
 ## Doing several briefs in a row
 
