@@ -40,3 +40,12 @@ Based on `main` at `ffdd908`.
   verification.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6176 PHP checks and
   43 Node tests.
+
+## Review
+
+- On disposable MODX 2.8.8 and PHP 7.4, direct edits refused publication and both
+  schedule fields. A mixed bulk publish left all resources as they were. Normal draft
+  editing and manager approval worked, and undo restored the original text and the linked
+  unpublished draft. Unsafe historical and pending-link undo cases passed offline.
+- Deployed eight files from `7b7ef22` to fordev and verified their hashes. Backups are in
+  `.local/fordev-before-7b7ef22/`. The stand served the updated guide and draft tools.
