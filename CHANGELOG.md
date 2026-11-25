@@ -269,6 +269,8 @@ After alpha3:
   keep same-position insertions in request order, and reject insertions inside a replaced range.
 - Reject session and checkpoint undo when more than 500 changesets match. The MCP tool and
   manager report the limit before making changes.
+- Require the exact planned revision keys when confirming `rename` and reject extra keys
+  before locking objects or touching the journal.
 
 Stage 7 — manager:
 
