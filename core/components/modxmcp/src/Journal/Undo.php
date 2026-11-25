@@ -3,6 +3,9 @@ namespace ModxMCP\Journal;
 
 use ModxMCP\ApiException;
 use ModxMCP\Context;
+use ModxMCP\Draft\Drafts;
+use ModxMCP\Draft\DraftStore;
+use ModxMCP\Draft\ProductDraft;
 use ModxMCP\Integration\GallerySubject;
 use ModxMCP\Integration\MiniShop2Gallery;
 
@@ -19,6 +22,7 @@ final class Undo {
      */
     public static function plan(Context $context, array $changesets) {
         usort($changesets, function ($a, $b) { return $b['id'] - $a['id']; });
+        $ids = array_column($changesets, 'id');
         $objects = array();
         foreach ($changesets as $changeset) {
             if ($changeset['status'] !== 'committed') {
@@ -85,6 +89,7 @@ final class Undo {
             }
             // A kind may refuse to have an object put back or taken away; say so before anything is touched.
             if ($subject instanceof ObjectSubject) {
+                self::assertDraftPublication($context, $subject, $target, $ids);
                 foreach (array($target, $currentState) as $state) {
                     if ($state !== null) { $subject->kind()->assertRestorable($state); }
                 }
@@ -105,6 +110,15 @@ final class Undo {
         }
         self::assertGalleryBatch($context, $items);
         return array('items' => $items, 'conflicts' => $conflicts);
+    }
+
+    /** Only explicit undo enforces this invariant. Writer rollback restores the exact captured state. */
+    public static function assertDraftPublication(Context $context, Subject $subject, $target, array $changesetIds) {
+        if ($subject->kindName() !== 'resource' || $target === null || !Drafts::isPublishedOrScheduled($target['fields'])) { return; }
+        $link = (new DraftStore($context->modx))->forUndo($context, $subject->key(), $changesetIds);
+        if ($link && !ProductDraft::isLink($link)) {
+            throw new ApiException('not_reversible', Drafts::PUBLICATION_ERROR);
+        }
     }
 
     /** Keep gallery restoration separate from any removal of the restored product or its data. */

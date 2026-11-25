@@ -11,8 +11,7 @@ use ModxMCP\Context;
  * The table is not journaled. It is kept consistent with the resources, which are: a link whose draft (or original) is gone is
  * dropped by reconcile(), and when the draft was removed by a journaled change (apply, discard, an undo), the link is kept in
  * modxmcp_draft_archive under the changeset that removed it. Undoing that changeset brings the draft resource back, and
- * reconcile() then moves the link back from the archive. Every lookup checks that both resources exist, so a link that has not
- * been reconciled yet is never believed.
+ * reconcile() then moves the link back from the archive. Open-link lookups check that both resources exist.
  */
 final class DraftStore {
     private $modx;
@@ -75,7 +74,7 @@ final class DraftStore {
 
     private static function row(array $row) {
         return array(
-            'id' => (int) $row['id'],
+            'id' => (int) ($row['id'] ?? 0),
             'original_id' => (int) $row['original_id'], 'draft_id' => (int) $row['draft_id'], 'created_at' => (int) $row['created_at'],
             'token_id' => $row['token_id'] === null ? null : (int) $row['token_id'],
             'user_id' => $row['user_id'] === null ? null : (int) $row['user_id'],
@@ -105,8 +104,34 @@ final class DraftStore {
 
     /** The link of a draft resource, or null. */
     public function ofDraft($draftId) {
-        $row = $this->run('SELECT * FROM ' . $this->t('drafts') . ' WHERE `draft_id` = ?', array((int) $draftId))->fetch(\PDO::FETCH_ASSOC);
+        $row = $this->draftRow($draftId);
         return $row && $this->exists($row['draft_id']) && $this->exists($row['original_id']) ? self::row($row) : null;
+    }
+
+    private function draftRow($draftId) {
+        return $this->run('SELECT * FROM ' . $this->t('drafts') . ' WHERE `draft_id` = ?', array((int) $draftId))->fetch(\PDO::FETCH_ASSOC);
+    }
+
+    /** The open link or one removed by a selected changeset, including removals awaiting reconciliation. */
+    public function forUndo(Context $context, $draftId, array $changesetIds) {
+        $row = $this->draftRow($draftId);
+        if ($row) {
+            if ($this->exists($draftId)) {
+                if ($this->exists($row['original_id'])) { return self::row($row); }
+            } else {
+                $last = $context->journal()->lastChange('resource', (int) $draftId);
+                if ($last && $last['op'] === 'delete' && in_array($last['changeset_id'], $changesetIds, true)) {
+                    return self::row($row);
+                }
+            }
+        }
+        if (!$changesetIds) { return null; }
+        $placeholders = implode(',', array_fill(0, count($changesetIds), '?'));
+        $row = $this->run(
+            'SELECT * FROM ' . $this->t('draft_archive') . " WHERE `draft_id` = ? AND `changeset_id` IN ({$placeholders}) ORDER BY `changeset_id` DESC LIMIT 1",
+            array_merge(array((int) $draftId), $changesetIds)
+        )->fetch(\PDO::FETCH_ASSOC);
+        return $row ? self::row($row) : null;
     }
 
     /** The link a resource takes part in, as the original or as the draft, or null. */

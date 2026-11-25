@@ -84,7 +84,8 @@ their own draft workflow below.
    so give the link to the owner. To see what the draft renders, check it yourself with
    `modx_check_page {id: draft_id}` (see "Checking the result").
 2. Edit the draft like any page: `modx_update` / `modx_edit_code` / the `tvs` relation on
-   `draft_id`. A draft cannot have children or its own draft.
+   `draft_id`. Direct and bulk updates reject publication or scheduling of a linked draft.
+   A draft cannot have children or its own draft.
 3. `op: "apply_draft"` (on the page or on the draft) without `args.confirm` shows the plan:
    changed fields (content as a line diff), TV values, and `original_changed` with the fields,
    when the live page was edited after the draft was made.
@@ -99,6 +100,7 @@ their own draft workflow below.
 and `draft_of` on a draft. A page with a draft, and a draft, cannot be deleted until the draft
 is applied or discarded. A person can apply or discard a draft from the Drafts block on the
 component's page in the manager, which shows the same plan first.
+Undo refuses to restore a linked draft with an active publication flag or schedule.
 
 ### Draft-only tokens
 

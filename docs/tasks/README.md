@@ -92,7 +92,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 53 | [miniShop2 vendors, deliveries, payments](53-ms2-references.md) | `task/53-ms2-references` | merged |
 | 54 | [Rename with references](54-rename.md) | `task/54-rename` | merged |
 | 55 | [Restrict raw SQL to admin tokens](55-query-db-admin.md) | `task/55-query-db-admin` | merged |
-| 56 | [Keep linked page drafts unpublished](56-draft-publication.md) | `task/56-draft-publication` | specified |
+| 56 | [Keep linked page drafts unpublished](56-draft-publication.md) | `task/56-draft-publication` | merged |
 
 ## Doing several briefs in a row
 
@@ -159,6 +159,11 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 56 is merged locally. fordev has the runtime from `7b7ef22`. Verified eight files,
+  saved their originals in `.local/fordev-before-7b7ef22/` and checked the updated guide.
+  On native MODX 2.8.8, publication and scheduling were refused for a page draft. Editing,
+  manager approval and undo of a normal draft passed. WSL PHP 7.4.33 passed 6176 PHP checks
+  and 43 Node tests.
 - Task 55 is merged locally. fordev has the runtime from `62986af` for this change. Verified
   the five files and saved their originals in `.local/fordev-before-62986af/`. The stand's
   existing query switch blocks admin calls. Offline checks with the setting enabled confirmed
