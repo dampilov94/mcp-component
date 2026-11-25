@@ -281,6 +281,7 @@ After alpha3:
 - Omit server paths, database settings, PHP version and user count from `modx_site_info`
   for draft-only tokens.
 - Open and center the corresponding graph node when a broken link is selected in the manager.
+- Align TV help and input-type hints with the supported API fields and media-source relation.
 
 Stage 7 — manager:
 

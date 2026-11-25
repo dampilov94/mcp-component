@@ -29,3 +29,10 @@ Based on `main` at `176dee9`.
   exact recommendation and creation skeleton assertions.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6276 PHP checks and
   43 Node tests.
+
+## Review
+
+- Deployed three files from `68fb728` to fordev, verified their hashes and saved originals
+  in `.local/fordev-before-68fb728/`.
+- The stand's help, TV field descriptions and input-type hints matched the writable API
+  fields and relation. `suggest_type` still recommended an image TV for a single image.
