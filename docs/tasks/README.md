@@ -100,7 +100,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 61 | [Honor draft manager lock settings](61-draft-manager-locks.md) | `task/61-draft-manager-locks` | merged |
 | 62 | [Keep protected static elements out of replace plans](62-replace-static-path-plan.md) | `task/62-replace-static-path-plan` | merged |
 | 63 | [Keep write previews out of the change journal](63-preview-journal.md) | `task/63-preview-journal` | merged |
-| 64 | [Limit site info for draft-only tokens](64-draft-site-info.md) | `task/64-draft-site-info` | specified |
+| 64 | [Limit site info for draft-only tokens](64-draft-site-info.md) | `task/64-draft-site-info` | merged |
 
 ## Doing several briefs in a row
 
@@ -167,6 +167,10 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 64 is merged locally. fordev has the two files from `93d9a5b`, with originals in
+  `.local/fordev-before-93d9a5b/`. Native MODX 2.8.8 verified the full administrator and
+  reduced draft-only responses. fordev confirmed the administrator response and guide.
+  PHP 7.4.33 passed 6274 PHP checks and 43 Node tests.
 - Task 63 is merged locally. fordev has the eleven files from `8f159ef`, with originals in
   `.local/fordev-before-8f159ef/`. Preview, confirmation and fixture cleanup passed there.
   Native MODX 2.8.8 confirmed isolated external-change recording and byte-preserving undo.

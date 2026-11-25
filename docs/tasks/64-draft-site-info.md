@@ -27,3 +27,12 @@ Based on `main` at `5bcb1de`.
   and draft workflow on native MODX 2.8.8.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6274 PHP checks and
   43 Node tests.
+
+## Review
+
+- Two authenticated MCP tokens on isolated MODX 2.8.8 returned identical common fields.
+  The draft-only response omitted the four technical fields. Its normal draft workflow
+  also passed.
+- Deployed two files from `93d9a5b` to fordev, verified their hashes and saved originals in
+  `.local/fordev-before-93d9a5b/`. The administrator response, updated guide and draft operation
+  availability were verified on fordev.
