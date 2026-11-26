@@ -108,6 +108,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 69 | [Keep trashed drafts out of the open-draft workflow](69-trashed-drafts.md) | `task/69-trashed-drafts` | merged |
 | 70 | [Check exact render context membership](70-render-context-membership.md) | `task/70-render-context-membership` | merged |
 | 71 | [Require a kind for the history ID filter](71-history-object-filter.md) | `task/71-history-object-filter` | merged |
+| 72 | [Apply the query timeout on MariaDB](72-mariadb-query-timeout.md) | `task/72-mariadb-query-timeout` | specified |
 
 ## Doing several briefs in a row
 
