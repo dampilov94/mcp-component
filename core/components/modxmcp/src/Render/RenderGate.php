@@ -41,7 +41,8 @@ final class RenderGate {
         $resource = $modx->getObject('modResource', array('id' => (int) $id, 'deleted' => 0));
         if (!$resource || $resource->get('published')) { return null; }
         $context = $modx->context->get('key');
-        if ($resource->get('context_key') !== $context && !$modx->getCount('modContextResource', array($context, (int) $id))) { return null; }
+        if ($resource->get('context_key') !== $context
+            && !$modx->getCount('modContextResource', array('context_key' => $context, 'resource' => (int) $id))) { return null; }
         if (!$resource->checkPolicy('view')) { return null; }
         foreach ((array) $resource->getMany('TemplateVars', 'all') as $tv) {
             $resource->set($tv->get('name'), array($tv->get('name'), $tv->getValue($resource->get('id')), $tv->get('display'), $tv->get('display_params'), $tv->get('type')));
