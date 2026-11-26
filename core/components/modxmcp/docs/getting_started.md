@@ -102,6 +102,11 @@ is applied or discarded. A person can apply or discard a draft from the Drafts b
 component's page in the manager, which shows the same plan first.
 Undo refuses to restore a linked draft with an active publication flag or schedule.
 
+When a draft goes to the trash, it leaves the open list and you can create a new draft for
+the page. Restoring the old copy preserves its link. Of the drafts outside the trash, the
+most recent stays open. You can discard an older restored copy by passing its own `draft_id`.
+Applying a draft requires both the original and the current draft to be outside the trash.
+
 ### Draft-only tokens
 
 The **Drafts only** (`draft_only`) token can read resources and run `resource.create_draft` and

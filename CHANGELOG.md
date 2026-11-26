@@ -286,6 +286,8 @@ After alpha3:
   than 500 archived changesets.
 - Improve reference detection in `modx_find_usages` and delete previews with Unicode name
   boundaries, comment handling and references in element and add-on settings.
+- Hide trashed drafts from the open list, allow replacement drafts, and keep the newest
+  available draft selected when an older copy is restored.
 
 Stage 7 — manager:
 
