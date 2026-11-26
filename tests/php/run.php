@@ -4725,6 +4725,74 @@ foreach (array(array('x' => 1), 'text', array(array(1)), array(new stdClass())) 
     check('query_db: params of a wrong shape are refused', $e && $e->errorCode === 'validation_failed');
 }
 check('query_db: the site is as it was after every refused and failed query', (int) $xSite->pdo->query('SELECT COUNT(*) FROM modx_test_items')->fetchColumn() === 5 && $xSite->pdo->query('SELECT name FROM modx_test_items WHERE id = 1')->fetchColumn() === 'один');
+
+// A MySQL-style session around a harmless local statement verifies timeout setup and cleanup.
+$timeoutSite = new class extends modX {
+    public $sqlite;
+    public $probes;
+    public $failedSet;
+    public $timeouts = array();
+    public function query($sql) {
+        $name = substr($sql, strlen('SELECT CAST(@@SESSION.'), -strlen(' AS CHAR)'));
+        $this->timeouts[] = $sql;
+        $value = $this->probes[$name];
+        if ($value instanceof PDOException) { throw $value; }
+        if ($value === false) { return false; }
+        $statement = $this->sqlite->prepare('SELECT ?');
+        $statement->execute(array($value));
+        return $statement;
+    }
+    public function exec($sql) {
+        if (strpos($sql, 'SET SESSION max_') !== 0) { return 0; }
+        $this->timeouts[] = $sql;
+        if ($sql === 'SET SESSION max_execution_time = 10000') {
+            if ($this->failedSet instanceof PDOException) { throw $this->failedSet; }
+            if ($this->failedSet) { return false; }
+        }
+        return 0;
+    }
+    public function prepare($sql) { return $this->sqlite->prepare($sql); }
+};
+$timeoutSite->pdo = new class {
+    public function getAttribute($attribute) { return $attribute === PDO::ATTR_DRIVER_NAME ? 'mysql' : true; }
+    public function setAttribute($attribute, $value) { return true; }
+};
+$timeoutSite->sqlite = new PDO('sqlite::memory:', null, null, array(PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION));
+$timeoutSite->options['modxmcp.allow_query_db'] = true;
+$timeoutContext = new Context($timeoutSite, $xAdmin->token, $xAdmin->corePath, function () {});
+$mysqlTimeoutProbe = 'SELECT CAST(@@SESSION.max_execution_time AS CHAR)';
+$mariadbTimeoutProbe = 'SELECT CAST(@@SESSION.max_statement_time AS CHAR)';
+$enableMysqlTimeout = 'SET SESSION max_execution_time = 10000';
+$enableMariadbTimeout = 'SET SESSION max_statement_time = 10';
+foreach (array(
+    'MySQL sets and restores its original timeout' => array('0', false, false,
+        array($mysqlTimeoutProbe, $enableMysqlTimeout, 'SET SESSION max_execution_time = 0')),
+    'MySQL keeps a stricter timeout' => array('8000', false, false, array($mysqlTimeoutProbe)),
+    'MariaDB restores a fractional timeout after a false MySQL probe' => array(false, '12.435600', false,
+        array($mysqlTimeoutProbe, $mariadbTimeoutProbe, $enableMariadbTimeout, 'SET SESSION max_statement_time = 12.435600')),
+    'MariaDB keeps a stricter timeout after a failed MySQL probe' => array(new PDOException('Unavailable'), '0.002500', false,
+        array($mysqlTimeoutProbe, $mariadbTimeoutProbe)),
+    'MariaDB applies a timeout when MySQL SET returns false' => array('0', '0', true,
+        array($mysqlTimeoutProbe, $enableMysqlTimeout, $mariadbTimeoutProbe, $enableMariadbTimeout, 'SET SESSION max_statement_time = 0')),
+    'MariaDB applies a timeout when MySQL SET throws' => array('0', '0', new PDOException('Unavailable'),
+        array($mysqlTimeoutProbe, $enableMysqlTimeout, $mariadbTimeoutProbe, $enableMariadbTimeout, 'SET SESSION max_statement_time = 0')),
+    'a missing or invalid timeout does not prevent a query' => array('unavailable', false, false,
+        array($mysqlTimeoutProbe, $mariadbTimeoutProbe)),
+) as $timeoutCase => list($mysqlPrior, $mariadbPrior, $failedSet, $timeoutCommands)) {
+    $timeoutSite->probes = array('max_execution_time' => $mysqlPrior, 'max_statement_time' => $mariadbPrior);
+    $timeoutSite->failedSet = $failedSet;
+    $timeoutSite->timeouts = array();
+    $timeoutResult = $xSql($timeoutContext, 'SELECT 1');
+    check("query_db timeout: {$timeoutCase}", $timeoutResult['rows'] == array(array(1)) && $timeoutSite->timeouts === $timeoutCommands);
+}
+$timeoutSite->probes = array('max_execution_time' => false, 'max_statement_time' => '11.625');
+$timeoutSite->timeouts = array();
+$e = throws('query_db timeout: a failed SELECT still cleans up', ApiException::class, function () use ($xSql, $timeoutContext) {
+    $xSql($timeoutContext, 'SELECT missing_fixture_column');
+});
+check('query_db timeout: a failed query restores the fractional value', $e && $e->errorCode === 'validation_failed'
+    && $timeoutSite->timeouts === array($mysqlTimeoutProbe, $mariadbTimeoutProbe, $enableMariadbTimeout, 'SET SESSION max_statement_time = 11.625'));
+
 $xSite->options['table_prefix'] = 'we ird';
 $e = throws('query_db: an unusual prefix', ApiException::class, function () use ($xSql, $xAdmin) { $xSql($xAdmin, 'SELECT 1'); });
 check('query_db: a table prefix with unusual characters is refused', $e && $e->errorCode === 'validation_failed');

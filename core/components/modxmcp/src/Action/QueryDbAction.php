@@ -238,6 +238,26 @@ final class QueryDbAction extends Action {
         catch (\Throwable $e) { return false; }
     }
 
+    /** Apply the first supported session timeout and return its original value for cleanup. */
+    private static function applyTimeout(\xPDO $modx): ?array {
+        foreach (array('max_execution_time' => self::TIMEOUT_MS, 'max_statement_time' => intdiv(self::TIMEOUT_MS, 1000)) as $name => $limit) {
+            try {
+                $row = $modx->query("SELECT CAST(@@SESSION.{$name} AS CHAR)");
+                if (!$row) { continue; }
+                try { $prior = $row->fetchColumn(); }
+                finally { $row->closeCursor(); }
+            } catch (\Throwable $e) {
+                continue;
+            }
+            if (!is_string($prior) || !preg_match('/^[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/D', $prior)) { continue; }
+            $numeric = (float) $prior;
+            if (!is_finite($numeric)) { continue; }
+            if ($numeric > 0 && $numeric <= $limit) { return null; }
+            if (self::attempt($modx, "SET SESSION {$name} = {$limit}")) { return array($name, $prior); }
+        }
+        return null;
+    }
+
     /** Bound the rows sent by MySQL itself, including when an explicit LIMIT overrides any session default. */
     private static function boundedQuery($sql, array $params, $cap) {
         $result = null;
@@ -310,11 +330,7 @@ final class QueryDbAction extends Action {
                 $readOnly = true;
                 if (!self::attempt($modx, 'START TRANSACTION')) { throw new ApiException('validation_failed', 'Cannot start a read-only transaction; the query was not run.'); }
                 $inTransaction = true;
-                try {
-                    $row = $modx->query('SELECT @@SESSION.max_execution_time');
-                    $current = $row ? $row->fetchColumn() : false;
-                    if ($current !== false && self::attempt($modx, 'SET SESSION max_execution_time = ' . self::TIMEOUT_MS)) { $timeout = (int) $current; }
-                } catch (\Throwable $e) { /* a server without max_execution_time (MariaDB, MySQL < 5.7.8) runs without it */ }
+                $timeout = self::applyTimeout($modx);
                 if (defined('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY')) {
                     // Rows are read one by one, so a huge result is not held in memory.
                     $buffered = $pdo->getAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY);
@@ -355,7 +371,10 @@ final class QueryDbAction extends Action {
             if ($mysql) {
                 if ($inTransaction) { self::attempt($modx, 'ROLLBACK'); }
                 if ($readOnly) { self::attempt($modx, 'SET SESSION TRANSACTION READ WRITE'); }
-                if ($timeout !== null) { self::attempt($modx, 'SET SESSION max_execution_time = ' . $timeout); }
+                if ($timeout !== null) {
+                    list($name, $prior) = $timeout;
+                    self::attempt($modx, "SET SESSION {$name} = {$prior}");
+                }
                 if ($buffered !== null) { try { $pdo->setAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, $buffered); } catch (\Throwable $e) { /* keep going */ } }
             }
         }
