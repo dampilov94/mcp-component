@@ -295,6 +295,11 @@ After alpha3:
   the prior timeout after the query.
 - Refresh the native MODX cache once per confirmed resource batch, replacement or rename.
   Refresh after rollback when a batch has already attempted a cache-affecting save.
+- Batch draft markers, tree child counts, and related labels in lists. Use narrow projections
+  for resource trees, resource and package lists, and resource audits without link checks.
+- Show more security settings in the manager, label draft links, and align optional integration
+  defaults for new installations. Preserve existing administrator settings on upgrades.
+- Include the last recorded author and available field differences in revision conflicts.
 
 Stage 7 — manager:
 

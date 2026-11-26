@@ -59,12 +59,18 @@ final class Ms2ProductLinkKind extends AbstractMs2Kind {
 
     private static function keyFor($link, $master, $slave) { return (int) $link . ':' . (int) $master . ':' . (int) $slave; }
 
+    public function prepareList(\ModxMCP\Context $context, array $objects, array $fields) {
+        if (!in_array('label', $fields, true)) { return; }
+        $this->preloadListReferences($context->modx, 'msLink', $objects, array('link'));
+        $this->preloadListReferences($context->modx, 'modResource', $objects, array('master', 'slave'));
+    }
+
     public function value($object, $field) {
         if ($field !== 'label') { return parent::value($object, $field); }
         $modx = $object->xpdo;
-        $link = $modx->getObject('msLink', array('id' => (int) $object->get('link')), false);
+        $link = $this->listReference($modx, 'msLink', $object->get('link'));
         $title = function ($id) use ($modx) {
-            $product = $modx->getObject('modResource', array('id' => (int) $id), false);
+            $product = $this->listReference($modx, 'modResource', $id);
             return $product ? (string) $product->get('pagetitle') : '#' . (int) $id;
         };
         return ($link ? (string) $link->get('name') : '#' . (int) $object->get('link')) . ': ' . $title($object->get('master')) . ' → ' . $title($object->get('slave'));

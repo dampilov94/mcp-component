@@ -39,12 +39,18 @@ abstract class AbstractAclKind extends Kind {
     /** What the label shows for the target of the rule. */
     abstract protected function targetLabel(\modX $modx, $object);
 
+    public function prepareList(Context $context, array $objects, array $fields) {
+        if (!in_array('label', $fields, true)) { return; }
+        $this->preloadListReferences($context->modx, 'modUserGroup', $objects, array('principal'));
+        $this->preloadListReferences($context->modx, 'modAccessPolicy', $objects, array('policy'));
+    }
+
     public function value($object, $field) {
         if ($field !== 'label') { return parent::value($object, $field); }
         $modx = $object->xpdo;
         $principal = (int) $object->get('principal');
-        $group = $principal === 0 ? null : $modx->getObject('modUserGroup', array('id' => $principal), false);
-        $policy = $modx->getObject('modAccessPolicy', array('id' => (int) $object->get('policy')), false);
+        $group = $principal === 0 ? null : $this->listReference($modx, 'modUserGroup', $principal);
+        $policy = $this->listReference($modx, 'modAccessPolicy', $object->get('policy'));
         return ($principal === 0 ? '(anonymous)' : ($group ? $group->get('name') : '#' . $principal)) . ' → ' . $this->targetLabel($modx, $object)
             . ' (' . ($policy ? $policy->get('name') : '#' . (int) $object->get('policy')) . ', authority ' . (int) $object->get('authority') . ')';
     }

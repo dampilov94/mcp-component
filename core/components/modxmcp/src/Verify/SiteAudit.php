@@ -130,7 +130,11 @@ final class SiteAudit {
         }
         foreach (array_chunk($ids, self::PAGE) as $page) {
             $rows = array();
-            foreach ($modx->getCollection('modResource', array('id:IN' => $page)) as $resource) { $rows[(int) $resource->get('id')] = $resource; }
+            $query = $modx->newQuery('modResource', array('id:IN' => $page));
+            $fields = array('id', 'class_key', 'deleted', 'pagetitle', 'template', 'uri', 'context_key');
+            if ($graph) { $fields[] = 'content'; }
+            $query->select($fields);
+            foreach ($modx->getCollection('modResource', $query, false) as $resource) { $rows[(int) $resource->get('id')] = $resource; }
             ksort($rows);
             foreach ($rows as $id => $resource) {
                 // A page in the trash is not shown to anyone: its links and address are not problems of the site.

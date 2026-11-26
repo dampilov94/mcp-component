@@ -115,7 +115,11 @@ class ModxmcpIndexManagerController extends modExtraManagerController {
             $name = substr($d['key'], strlen('modxmcp.'));
             if (!$d['exists']) { $state = $lex('modxmcp_cmp_danger_missing'); $class = 'missing'; }
             elseif ($d['type'] === 'bool') { $state = $lex($d['on'] ? 'modxmcp_cmp_danger_on' : 'modxmcp_cmp_danger_off'); $class = $d['on'] ? 'on' : 'off'; }
-            else { $state = $d['value'] !== '' ? $d['value'] : $lex('modxmcp_cmp_danger_any_address'); $class = $d['value'] !== '' ? 'on' : 'off'; }
+            else {
+                $empty = array('allowed_ips' => 'any_address', 'allowed_origins' => 'same_origin', 'static_roots' => 'default_roots');
+                $state = $d['value'] !== '' ? $d['value'] : $lex('modxmcp_cmp_danger_' . $empty[$name]);
+                $class = $d['value'] !== '' ? 'on' : 'off';
+            }
             $dangerous[] = array('key' => $d['key'], 'state' => $state, 'class' => $class, 'desc' => $lex('modxmcp_cmp_danger_' . $name));
         }
 

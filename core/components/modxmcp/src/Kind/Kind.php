@@ -123,6 +123,34 @@ abstract class Kind {
         return array(array($this->column($this->nameField()), 'ASC'), array($this->keyColumn(), 'ASC'));
     }
 
+    /** Optional safe projection for a list query. Null keeps the full object. */
+    public function listColumns(array $fields): ?array { return null; }
+
+    /** Preload related rows read while rendering this page. */
+    public function prepareList(Context $context, array $objects, array $fields) {}
+
+    private $listReferences = array();
+
+    public function finishList() { $this->listReferences = array(); }
+
+    protected function preloadListReferences(\modX $modx, $class, array $objects, array $columns) {
+        $ids = array();
+        foreach ($objects as $object) {
+            foreach ($columns as $column) { $ids[(int) $object->get($column)] = true; }
+        }
+        $this->listReferences[$class] = array();
+        foreach (array_chunk(array_keys($ids), 200) as $page) {
+            foreach ($modx->getCollection($class, array('id:IN' => $page), false) as $row) {
+                $this->listReferences[$class][(int) $row->get('id')] = $row;
+            }
+        }
+    }
+
+    protected function listReference(\modX $modx, $class, $id) {
+        return isset($this->listReferences[$class]) ? ($this->listReferences[$class][(int) $id] ?? null)
+            : $modx->getObject($class, array('id' => (int) $id), false);
+    }
+
     // ---- object key: how one object of the kind is identified ----
 
     /** 'integer' (a numeric id) or 'string' (e.g. a setting key). */

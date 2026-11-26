@@ -330,7 +330,9 @@ check('update: other fields are kept', $call($dev, 'get', array('kind' => 'chunk
 $e = throws('update: stale revision', ApiException::class, function () use ($call, $dev, $created) {
     $call($dev, 'update', array('kind' => 'chunk', 'id' => 1, 'fields' => array('description' => 'x'), 'expected_revision' => $created['revision']));
 });
-check('update: stale revision reports who changed it', $e && $e->errorCode === 'revision_conflict' && $e->details['current_revision'] === $updated['revision'] && $e->details['last_change']['changeset_id'] === 2);
+check('update: stale revision reports last author and changed fields', $e && $e->errorCode === 'revision_conflict'
+    && $e->details['current_revision'] === $updated['revision'] && $e->details['last_change']['changeset_id'] === 2
+    && isset($e->details['last_change']['author']) && $e->details['changed'] === array('description'));
 $dry = $call($dev, 'update', array('kind' => 'chunk', 'id' => 1, 'fields' => array('description' => 'never', 'name' => 'header'), 'dry_run' => true));
 check('dry run: reports and changes nothing', $dry['dry_run'] === true && $dry['would_change'] === array('description') && $call($dev, 'get', array('kind' => 'chunk', 'id' => 1))['revision'] === $updated['revision']);
 $same = $call($dev, 'update', array('kind' => 'chunk', 'id' => 1, 'fields' => array('description' => 'Header block')));
@@ -7991,7 +7993,8 @@ $ovEmpty = $ovOverview->data();
 check('overview: a fresh site has no tokens and no changes, and says so', $ovEmpty['active_tokens'] === 0 && $ovEmpty['recent'] === array() && $ovEmpty['counts_24h'] === array('mcp' => 0, 'manager' => 0, 'external' => 0));
 $ovDanger = array();
 foreach ($ovEmpty['dangerous'] as $d) { $ovDanger[$d['key']] = $d; }
-check('overview: the dangerous settings come in a fixed order', array_keys($ovDanger) === array('modxmcp.allow_run', 'modxmcp.allow_run_processor', 'modxmcp.allow_query_db', 'modxmcp.history_track_manager', 'modxmcp.lint_php', 'modxmcp.require_https', 'modxmcp.allowed_ips'));
+check('overview: the dangerous settings come in a fixed order', array_keys($ovDanger) === array('modxmcp.allow_run', 'modxmcp.allow_run_processor', 'modxmcp.allow_query_db', 'modxmcp.history_track_manager', 'modxmcp.lint_php', 'modxmcp.require_https', 'modxmcp.allowed_ips',
+    'modxmcp.allow_root_filesystem_read', 'modxmcp.debug', 'modxmcp.allowed_origins', 'modxmcp.static_roots'));
 check('overview: on, off and a setting that does not exist', $ovDanger['modxmcp.allow_run']['on'] === true && $ovDanger['modxmcp.allow_run']['exists'] === true && $ovDanger['modxmcp.allow_run_processor']['on'] === false
     && $ovDanger['modxmcp.history_track_manager']['on'] === true && $ovDanger['modxmcp.lint_php']['on'] === false
     && $ovDanger['modxmcp.allow_query_db']['exists'] === false && $ovDanger['modxmcp.allow_query_db']['on'] === false && $ovDanger['modxmcp.require_https']['exists'] === false);
@@ -8689,6 +8692,10 @@ $trashDraftMarks = $trashDraftStore->marks();
 check('draft trash: get and tree markers preserve provenance and select the same open draft',
     $dGet($trashDraftOld)['draft_of'] === $trashDraftOriginal && $trashDraftMarks[$trashDraftOld]['draft_of'] === $trashDraftOriginal
     && $dGet($trashDraftOriginal)['draft_id'] === $trashDraftNew && $trashDraftMarks[$trashDraftOriginal]['draft_id'] === $trashDraftNew);
+$trashListRows = array_column($call($dDev, 'list', array('kind' => 'resource', 'fields' => array('id'), 'limit' => 200))['items'], null, 'id');
+check('draft trash: a list page retains identities and the active draft without content',
+    $trashListRows[$trashDraftOld] === array('id' => $trashDraftOld, 'draft_of' => $trashDraftOriginal)
+    && $trashListRows[$trashDraftOriginal] === array('id' => $trashDraftOriginal, 'draft_id' => $trashDraftNew));
 $trashApplyDenied($trashDraftOld);
 $trashDraftOwner = $dActor($draftRecord);
 $trashDraftOwner->setPageFetcher($hfetcher);
