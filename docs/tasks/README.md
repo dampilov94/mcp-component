@@ -105,7 +105,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 66 | [Align TV input help with the API](66-tv-input-help.md) | `task/66-tv-input-help` | merged |
 | 67 | [Keep live draft archive links during cleanup](67-draft-archive-retention.md) | `task/67-draft-archive-retention` | merged |
 | 68 | [Find active references before deleting elements](68-find-usages-reference-accuracy.md) | `task/68-find-usages-reference-accuracy` | merged |
-| 69 | [Keep trashed drafts out of the open-draft workflow](69-trashed-drafts.md) | `task/69-trashed-drafts` | specified |
+| 69 | [Keep trashed drafts out of the open-draft workflow](69-trashed-drafts.md) | `task/69-trashed-drafts` | merged |
 
 ## Doing several briefs in a row
 
@@ -172,6 +172,10 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 69 was merged locally on 2026-11-26. fordev has seven files from `3be3d1e`, with
+  originals in `.local/fordev-before-3be3d1e/`. Native MODX 2.8.8 confirmed manager trash,
+  replacement, and restoration of both draft and original. The fordev draft flow and
+  cleanup passed. PHP 7.4.33 passed 6325 PHP checks and 43 Node tests.
 - Task 68 is merged locally. fordev has the five files from `44e3080`, with originals in
   `.local/fordev-before-44e3080/`. fordev confirmed accurate usage and delete previews and
   fixture cleanup. Native MODX also confirmed settings with a string key. PHP 7.4.33 passed

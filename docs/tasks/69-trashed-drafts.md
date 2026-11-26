@@ -41,3 +41,12 @@ Based on `main` at `6c451c9`.
   restored-copy discard and original restoration.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6325 PHP checks and
   43 Node tests.
+
+## Review
+
+- Native MODX 2.8.8 and MariaDB verified manager trash and undelete, undo of the recorded
+  trash operation with the same link, replacement by another token, explicit discard of
+  the old copy, and trash and restoration of the original.
+- Deployed seven files from `3be3d1e` to fordev and verified their hashes. Originals are
+  in `.local/fordev-before-3be3d1e/`. The MCP API created, discarded and restored a temporary
+  draft with its link. Session undo removed both temporary resources.
