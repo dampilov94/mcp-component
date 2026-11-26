@@ -734,6 +734,10 @@ foreach (array('read', 'content') as $scope) {
 }
 
 // History and diff
+$e = throws('history: a numeric object id requires its kind', ApiException::class, function () use ($call, $dev) {
+    $call($dev, 'history', array('id' => 1));
+});
+check('history: id without kind is validation_failed', $e && $e->errorCode === 'validation_failed' && strpos($e->getMessage(), 'kind') !== false);
 $history = $call($dev, 'history', array('kind' => 'chunk', 'id' => 1));
 check('history: newest first, for one object', array_column($history['changesets'], 'tool') === array('update', 'edit_code', 'update', 'create') && $history['changesets'][0]['this_session'] === true);
 $editChangeset = $history['changesets'][1]['changeset_id'];

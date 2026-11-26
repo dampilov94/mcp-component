@@ -10,3 +10,15 @@ of the spec, `HistoryAction`, its registry entry, and the existing history tests
   `npm run check` and `npm test` on PHP 7.4.
 
 The architect will update the help and changelog, and verify both API routes on fordev.
+
+## Report
+
+Based on `main` at `430d75f`.
+
+- `HistoryAction.php` validates an ID without its kind before building the journal
+  filter. The existing key validation runs first.
+- `tests/php/run.php` asserts `validation_failed` for an ID-only request next to the
+  valid kind-and-ID lookup. The fake MODX suite exercises the action directly. The
+  architect verifies both HTTP routes on the stand.
+- `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6330 PHP checks and
+  43 Node tests.
