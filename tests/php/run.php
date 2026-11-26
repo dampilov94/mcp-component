@@ -1587,6 +1587,18 @@ list($rgDone) = $rgRun(33, '33', true);
 check('render gate: a deleted resource is not served', $rgDone === false && $rgSite->resource === null);
 list($rgDone) = $rgRun(34, '34', true);
 check('render gate: a resource of another context is not served', $rgDone === false && $rgSite->resource === null);
+$rgSite->store('modResource', array('id' => 35, 'pagetitle' => 'Another shared page', 'context_key' => 'other', 'published' => 0, 'deleted' => 0));
+$rgSite->store('modContextResource', array('context_key' => 'web', 'resource' => 35));
+$rgSite->store('modContextResource', array('context_key' => 'archive', 'resource' => 34));
+list($rgDone, $rgDeniedKey) = $rgRun(34, '34', true);
+check('render gate: secondary context and resource must match the same link', $rgDone === false && $rgSite->resource === null && !$rgSite->resourceGenerated);
+$rgSite->store('modContextResource', array('context_key' => 'web', 'resource' => 34));
+list($rgDone) = $rgRun(34, '34', $rgDeniedKey);
+check('render gate: denied membership still consumes its one-time key', $rgDone === false && $rgSite->resource === null);
+list($rgDone) = $rgRun(34, '34', true);
+check('render gate: an exact secondary-context link allows an unpublished render in memory',
+    $rgDone === true && (int) $rgSite->resource->get('id') === 34 && $rgSite->resourceGenerated
+    && !$rgSite->resource->get('cacheable') && (int) $rgSite->row('modResource', 34)['cacheable'] === 1);
 $rgKey = $rgKeys->issue(31, 701);
 $rgSite->resource = $rgSite->getObject('modResource', array('id' => 32));
 $rgSite->resourceMethod = 'id';

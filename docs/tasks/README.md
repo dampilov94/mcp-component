@@ -106,7 +106,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 67 | [Keep live draft archive links during cleanup](67-draft-archive-retention.md) | `task/67-draft-archive-retention` | merged |
 | 68 | [Find active references before deleting elements](68-find-usages-reference-accuracy.md) | `task/68-find-usages-reference-accuracy` | merged |
 | 69 | [Keep trashed drafts out of the open-draft workflow](69-trashed-drafts.md) | `task/69-trashed-drafts` | merged |
-| 70 | [Check exact render context membership](70-render-context-membership.md) | `task/70-render-context-membership` | specified |
+| 70 | [Check exact render context membership](70-render-context-membership.md) | `task/70-render-context-membership` | merged |
 
 ## Doing several briefs in a row
 
@@ -173,6 +173,10 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 70 was merged locally on 2026-11-26. fordev has `RenderGate.php` from `5c92b04`,
+  with its original in `.local/fordev-before-5c92b04/`. The regular preview and cleanup
+  passed there. Native MODX 2.8.8 verified the exact secondary-context link and one-time
+  key. PHP 7.4.33 passed 6328 PHP checks and 43 Node tests.
 - Task 69 was merged locally on 2026-11-26. fordev has seven files from `3be3d1e`, with
   originals in `.local/fordev-before-3be3d1e/`. Native MODX 2.8.8 confirmed manager trash,
   replacement, and restoration of both draft and original. The fordev draft flow and

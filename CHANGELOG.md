@@ -288,6 +288,8 @@ After alpha3:
   boundaries, comment handling and references in element and add-on settings.
 - Hide trashed drafts from the open list, allow replacement drafts, and keep the newest
   available draft selected when an older copy is restored.
+- Resolve unpublished-page previews in additional MODX contexts by checking the exact
+  resource and context link.
 
 Stage 7 — manager:
 
