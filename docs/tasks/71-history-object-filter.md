@@ -10,3 +10,23 @@ of the spec, `HistoryAction`, its registry entry, and the existing history tests
   `npm run check` and `npm test` on PHP 7.4.
 
 The architect will update the help and changelog, and verify both API routes on fordev.
+
+## Report
+
+Based on `main` at `430d75f`.
+
+- `HistoryAction.php` validates an ID without its kind before building the journal
+  filter. The existing key validation runs first.
+- `tests/php/run.php` asserts `validation_failed` for an ID-only request next to the
+  valid kind-and-ID lookup. The fake MODX suite exercises the action directly. The
+  architect verifies both HTTP routes on the stand.
+- `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6330 PHP checks and
+  43 Node tests.
+
+## Review
+
+- Both fordev API routes refused `id` without `kind` and accepted the complete filter.
+  Session and string-key filters also worked on the bridge route. The help described the
+  complete filter. The check made no changes to site objects.
+- Deployed two files from `6451b58` to fordev and verified their hashes. Originals are
+  in `.local/fordev-before-6451b58/`.

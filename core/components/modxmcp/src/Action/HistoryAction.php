@@ -41,6 +41,9 @@ final class HistoryAction extends Action {
         if (isset($args['key']) && (!isset($args['kind']) || isset($args['id']))) {
             throw new ApiException('validation_failed', 'Use key with kind and without id.');
         }
+        if (isset($args['id']) && !isset($args['kind'])) {
+            throw new ApiException('validation_failed', 'Use id with kind.');
+        }
         $filter = array();
         if (!empty($args['this_session'])) { $filter['session_id'] = (string) $context->sessionId; }
         foreach (array('source', 'kind', 'since') as $key) {
