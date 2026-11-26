@@ -36,7 +36,7 @@ final class DraftPolicy {
 
     /** Check the locked resource snapshot and its current draft link before writing or previewing changes. */
     public static function assertOwnDraft(Context $context, $id, array $fields) {
-        $link = (new DraftStore($context->modx))->ofDraft($id);
+        $link = (new DraftStore($context->modx))->ofOpenDraft($id);
         if (!$link || $link['token_id'] !== $context->token['id'] || $link['user_id'] !== null
             || ($fields['class_key'] ?? '') !== 'modDocument' || !empty($fields['published']) || !empty($fields['deleted'])
             || !empty($fields['pub_date']) || !empty($fields['unpub_date'])) {

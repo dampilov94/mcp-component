@@ -48,7 +48,7 @@ final class DraftPreview {
 
     private function load($draftId) {
         if (!self::isDraftId($draftId)) { return null; }
-        $link = (new DraftStore($this->modx, false))->ofDraft($draftId);
+        $link = (new DraftStore($this->modx, false))->ofOpenDraft($draftId);
         if (!$link || !isset($link['base_state']['fields']) || !is_array($link['base_state']['fields'])) { return null; }
         $draft = $this->modx->getObject('modResource', array('id' => (int) $draftId), false);
         if (!$draft || $draft->get('class_key') !== 'modDocument' || $draft->get('published') || $draft->get('deleted')

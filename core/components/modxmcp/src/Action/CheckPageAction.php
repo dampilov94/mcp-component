@@ -76,7 +76,7 @@ final class CheckPageAction extends Action {
     private function renderMode(Context $context, $page) {
         $unpublished = !$page->get('published') && !$page->get('deleted');
         if (DraftPolicy::applies($context)) {
-            $link = (new DraftStore($context->modx))->ofDraft($page->get('id'));
+            $link = (new DraftStore($context->modx))->ofOpenDraft($page->get('id'));
             if (!$link || $link['token_id'] !== $context->token['id'] || $link['user_id'] !== null || !$unpublished) {
                 throw new ApiException('forbidden_scope', 'A draft-only token can check only its own unpublished page drafts.');
             }
