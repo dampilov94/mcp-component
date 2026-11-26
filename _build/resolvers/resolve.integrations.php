@@ -32,6 +32,8 @@ if ($action === xPDOTransport::ACTION_INSTALL || $action === xPDOTransport::ACTI
         'migx'        => 'MIGX (kind migx_config, MIGX TV values)',
         'virtualpage' => 'VirtualPage (kinds vp_*)',
         'pdotools'    => 'pdoTools (Fenom references and syntax check)',
+        'clientconfig' => 'ClientConfig (kind clientconfig_setting)',
+        'redirector'   => 'Redirector (kind redirect and resource.rename_with_redirect)',
     );
     $present = array();
     foreach ($known as $ns => $label) {

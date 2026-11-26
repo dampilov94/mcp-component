@@ -18,7 +18,7 @@ $defs = array(
     array('modxmcp.service_user_id', 1, 'textfield', 'modxmcp:main'),
     array('modxmcp.debug', 0, 'combo-boolean', 'modxmcp:main'),
     array('modxmcp.auto_static', 1, 'combo-boolean', 'modxmcp:main'),
-    array('modxmcp.disabled_groups', 'virtualpage,minishop2,migx,access,property_sets,contexts,package_management,namespaces,lexicon', 'textfield', 'modxmcp:main'),
+    array('modxmcp.disabled_groups', 'virtualpage,minishop2,migx,clientconfig,redirector,access,property_sets,contexts,package_management,namespaces,lexicon', 'textfield', 'modxmcp:main'),
     array('modxmcp.lint_php', 1, 'combo-boolean', 'modxmcp:main'),
     array('modxmcp.history_track_manager', 1, 'combo-boolean', 'modxmcp:main'),
     array('modxmcp.history_max_blob_bytes', 5242880, 'textfield', 'modxmcp:limits'),

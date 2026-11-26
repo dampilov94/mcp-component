@@ -257,7 +257,12 @@ Ext.onReady(function () {
             drafts.forEach(function (draft) {
                 var row = el('tr');
                 var page = el('td');
-                add(page, anchor(draft.original_title, draft.edit_url, false), document.createTextNode(' '), anchor('✎', draft.edit_draft_url, false));
+                var editPage = anchor(draft.original_title, draft.edit_url, false);
+                editPage.title = dt('edit_page');
+                var editDraft = anchor('✎', draft.edit_draft_url, false);
+                editDraft.title = dt('edit_draft');
+                editDraft.setAttribute('aria-label', dt('edit_draft'));
+                add(page, editPage, document.createTextNode(' '), editDraft);
                 if (draft.original_changed) { add(page, el('div', 'd-warn', dt('changed_warning', { fields: (draft.original_changed_fields || []).join(', ') }))); }
                 var created = el('td', '', fmtTime(draft.created_at) + ' · ' + dt('by') + ' ' + draft.author);
                 var actions = el('td', 'd-actions');

@@ -17,6 +17,10 @@ final class Overview {
         'lint_php'              => 'bool',
         'require_https'         => 'bool',
         'allowed_ips'           => 'text',
+        'allow_root_filesystem_read' => 'bool',
+        'debug'                 => 'bool',
+        'allowed_origins'       => 'text',
+        'static_roots'           => 'text',
     );
     const SOURCES = array('mcp', 'manager', 'external');
 

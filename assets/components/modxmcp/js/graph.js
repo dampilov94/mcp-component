@@ -40,7 +40,7 @@ Ext.onReady(function () {
     };
     var KIND = {
         tag: t('tag'), attached: t('attached'), property: t('property'), php: 'PHP',
-        migx: 'MIGX', binding: t('binding'), link: t('link'), template: t('template'), missing: t('broken')
+        fenom: 'Fenom', migx: 'MIGX', binding: t('binding'), link: t('link'), template: t('template'), missing: t('broken')
     };
 
     var $ = function (id) { return document.getElementById(id); };
