@@ -26,7 +26,7 @@ if (!$modx) {
 
 $action = isset($options[xPDOTransport::PACKAGE_ACTION]) ? $options[xPDOTransport::PACKAGE_ACTION] : '';
 if ($action === xPDOTransport::ACTION_INSTALL || $action === xPDOTransport::ACTION_UPGRADE) {
-    // Add-ons with dedicated modxMCP tooling. If present, those tools are usable here.
+    // Add-ons with dedicated modxMCP tooling. Installed integrations can be enabled in the component.
     $known = array(
         'minishop2'   => 'miniShop2 (kinds ms2_*)',
         'migx'        => 'MIGX (kind migx_config, MIGX TV values)',

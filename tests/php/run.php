@@ -8633,6 +8633,10 @@ $trashDraftMarks = $trashDraftStore->marks();
 check('draft trash: get and tree markers preserve provenance and select the same open draft',
     $dGet($trashDraftOld)['draft_of'] === $trashDraftOriginal && $trashDraftMarks[$trashDraftOld]['draft_of'] === $trashDraftOriginal
     && $dGet($trashDraftOriginal)['draft_id'] === $trashDraftNew && $trashDraftMarks[$trashDraftOriginal]['draft_id'] === $trashDraftNew);
+$trashListRows = array_column($call($dDev, 'list', array('kind' => 'resource', 'fields' => array('id'), 'limit' => 200))['items'], null, 'id');
+check('draft trash: a list page retains identities and the active draft without content',
+    $trashListRows[$trashDraftOld] === array('id' => $trashDraftOld, 'draft_of' => $trashDraftOriginal)
+    && $trashListRows[$trashDraftOriginal] === array('id' => $trashDraftOriginal, 'draft_id' => $trashDraftNew));
 $trashApplyDenied($trashDraftOld);
 $trashDraftOwner = $dActor($draftRecord);
 $trashDraftOwner->setPageFetcher($hfetcher);

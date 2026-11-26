@@ -227,12 +227,24 @@ class FakeQuery {
     }
     public $modx; public $selected = array();
     public function select($columns) { $this->selected = (array) $columns; return $this; }
+    private $groupColumn;
+    public function groupby($column) { $this->groupColumn = trim($column, '`'); return $this; }
     public function __call($name, $arguments) { return $this; }
     public function prepare() {
         if ($this->modx && $this->modx->getOption('fake_query_unavailable_class') === $this->class) { return false; }
         if ($this->modx && $this->selected) {
             $rows = array();
-            foreach ($this->modx->getCollection($this->class, $this) as $object) {
+            $objects = $this->modx->getCollection($this->class, $this);
+            if ($this->groupColumn !== null && preg_match('/^COUNT\(\*\) AS (\w+)$/i', $this->selected[1] ?? '', $count)) {
+                foreach ($objects as $object) {
+                    $value = (string) $object->get($this->groupColumn);
+                    if (!isset($rows[$value])) { $rows[$value] = array($this->groupColumn => $value, $count[1] => 0); }
+                    $rows[$value][$count[1]]++;
+                }
+                $this->stmt = new FakeStatement(array_values($rows));
+                return true;
+            }
+            foreach ($objects as $object) {
                 $row = array();
                 foreach ($this->selected as $quoted) {
                     $column = trim($quoted, '`');

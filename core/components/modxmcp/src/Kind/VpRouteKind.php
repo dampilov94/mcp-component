@@ -51,11 +51,17 @@ final class VpRouteKind extends AbstractVirtualPageKind {
         );
     }
 
+    public function prepareList(\ModxMCP\Context $context, array $objects, array $fields) {
+        if (!in_array('label', $fields, true)) { return; }
+        $this->preloadListReferences($context->modx, 'vpHandler', $objects, array('handler'));
+        $this->preloadListReferences($context->modx, 'vpEvent', $objects, array('event'));
+    }
+
     public function value($object, $field) {
         if ($field !== 'label') { return parent::value($object, $field); }
         $modx = $object->xpdo;
-        $handler = $modx->getObject('vpHandler', array('id' => (int) $object->get('handler')), false);
-        $event = $modx->getObject('vpEvent', array('id' => (int) $object->get('event')), false);
+        $handler = $this->listReference($modx, 'vpHandler', $object->get('handler'));
+        $event = $this->listReference($modx, 'vpEvent', $object->get('event'));
         return trim($object->get('metod') . ' ' . $object->get('route')) . ' → ' . ($handler ? (string) $handler->get('name') : '#' . (int) $object->get('handler'))
             . ' (' . ($event ? (string) $event->get('name') : '#' . (int) $object->get('event')) . ')';
     }

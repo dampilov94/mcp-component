@@ -89,15 +89,17 @@ final class DraftStore {
 
     /** One eligible draft per original, oldest first. Ownership limits the result, never the choice of open draft. */
     public function all($tokenId = null) {
-        return array_map(array(self::class, 'row'), $this->openRows($this->draftRows(), $tokenId));
+        $rows = $this->draftRows();
+        return array_map(array(self::class, 'row'), $this->openRows($rows, $this->trashStates($rows), $tokenId));
     }
 
-    private function openRows(array $rows, $tokenId = null) {
+    private function openRows(array $rows, array $deleted, $tokenId = null) {
         $out = array();
         $seen = array();
         foreach ($rows as $row) {
             $original = (int) $row['original_id'];
-            if (isset($seen[$original]) || !$this->outsideTrash($row['draft_id']) || !$this->outsideTrash($original)) { continue; }
+            $draft = (int) $row['draft_id'];
+            if (isset($seen[$original]) || !isset($deleted[$draft], $deleted[$original]) || $deleted[$draft] || $deleted[$original]) { continue; }
             $seen[$original] = true;
             if ($tokenId === null || ($row['token_id'] !== null && (int) $row['token_id'] === (int) $tokenId && $row['user_id'] === null)) {
                 $out[] = $row;
@@ -139,6 +141,42 @@ final class DraftStore {
         return $this->run('SELECT * FROM ' . $this->t('drafts') . ' WHERE `draft_id` = ?', array((int) $draftId))->fetch(\PDO::FETCH_ASSOC);
     }
 
+    /** Stored draft identities and the open original links for a bounded page of resources. */
+    public function listLinks(array $ids): array {
+        if (!$ids) { return array(); }
+        $holders = implode(',', array_fill(0, count($ids), '?'));
+        $rows = $this->run('SELECT * FROM ' . $this->t('drafts')
+            . " WHERE `draft_id` IN ({$holders}) OR `original_id` IN ({$holders}) ORDER BY `created_at` DESC, `draft_id` DESC",
+            array_merge($ids, $ids))->fetchAll(\PDO::FETCH_ASSOC);
+        $deleted = $this->trashStates($rows);
+        $selected = array_fill_keys($ids, true);
+        $drafts = array();
+        $originals = array();
+        foreach ($rows as $row) {
+            $draft = (int) $row['draft_id'];
+            $original = (int) $row['original_id'];
+            if (!isset($deleted[$draft], $deleted[$original])) { continue; }
+            if (isset($selected[$draft])) { $drafts[$draft] = self::row($row); }
+            if (isset($selected[$original]) && !isset($originals[$original]) && !$deleted[$draft] && !$deleted[$original]) {
+                $originals[$original] = self::row($row);
+            }
+        }
+        return $drafts + $originals;
+    }
+
+    private function trashStates(array $rows): array {
+        $related = array_unique(array_merge(array_column($rows, 'draft_id'), array_column($rows, 'original_id')));
+        $deleted = array();
+        foreach (array_chunk($related, 200) as $page) {
+            $query = $this->modx->newQuery('modResource', array('id:IN' => $page));
+            $query->select(array('id', 'class_key', 'deleted'));
+            foreach ($this->modx->getCollection('modResource', $query, false) as $resource) {
+                $deleted[(int) $resource->get('id')] = (bool) $resource->get('deleted');
+            }
+        }
+        return $deleted;
+    }
+
     /** The open link or one removed by a selected changeset, including removals awaiting reconciliation. */
     public function forUndo(Context $context, $draftId, array $changesetIds) {
         $row = $this->draftRow($draftId);
@@ -175,13 +213,14 @@ final class DraftStore {
     public function marks() {
         $marks = array();
         $rows = $this->draftRows();
-        foreach ($this->openRows($rows) as $link) {
+        $deleted = $this->trashStates($rows);
+        foreach ($this->openRows($rows, $deleted) as $link) {
             $marks[(int) $link['draft_id']]['draft_of'] = (int) $link['original_id'];
             $marks[(int) $link['original_id']]['draft_id'] = (int) $link['draft_id'];
         }
         foreach ($rows as $row) {
             $id = (int) $row['draft_id'];
-            if (!isset($marks[$id]['draft_of']) && $this->exists($id) && $this->exists($row['original_id'])) {
+            if (!isset($marks[$id]['draft_of']) && isset($deleted[$id], $deleted[(int) $row['original_id']])) {
                 $marks[$id]['draft_of'] = (int) $row['original_id'];
             }
         }
@@ -191,8 +230,10 @@ final class DraftStore {
     /** Ids of the draft resources. */
     public function draftIds() {
         $ids = array();
-        foreach ($this->draftRows() as $row) {
-            if ($this->exists($row['draft_id']) && $this->exists($row['original_id'])) { $ids[(int) $row['draft_id']] = true; }
+        $rows = $this->draftRows();
+        $deleted = $this->trashStates($rows);
+        foreach ($rows as $row) {
+            if (isset($deleted[(int) $row['draft_id']], $deleted[(int) $row['original_id']])) { $ids[(int) $row['draft_id']] = true; }
         }
         return $ids;
     }

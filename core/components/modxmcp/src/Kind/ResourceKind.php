@@ -78,6 +78,23 @@ final class ResourceKind extends Kind {
         return array(array('parent', 'ASC'), array('menuindex', 'ASC'), array('id', 'ASC'));
     }
 
+    private $listDraftLinks = null;
+
+    public function listColumns(array $fields): ?array {
+        // class_key hydrates resource subtypes. Product draft markers need properties.
+        return array_values(array_unique(array_merge(array('id', 'class_key', 'properties'), array_map(array($this, 'column'), $fields))));
+    }
+
+    public function prepareList(Context $context, array $objects, array $fields) {
+        $this->listDraftLinks = array();
+        try {
+            $ids = array_map(array($this, 'keyOf'), $objects);
+            $this->listDraftLinks = (new DraftStore($context->modx))->listLinks($ids);
+        } catch (\Throwable $e) { /* Keep list reads usable when draft markers are unavailable. */ }
+    }
+
+    public function finishList() { $this->listDraftLinks = null; }
+
     public function fields() {
         $bool = function ($description, $list = false) {
             return array('type' => 'boolean', 'description' => $description) + ($list ? array('list' => true) : array());
@@ -251,7 +268,8 @@ final class ResourceKind extends Kind {
     public function redact(Context $context, $object, array $fields, array $relations) {
         $flags = array();
         try {
-            $link = (new DraftStore($context->modx))->linkOf((int) $object->get('id'));
+            $id = (int) $object->get('id');
+            $link = $this->listDraftLinks === null ? (new DraftStore($context->modx))->linkOf($id) : ($this->listDraftLinks[$id] ?? null);
             if ($link && $link['draft_id'] === (int) $object->get('id')) {
                 $flags = array('draft_of' => $link['original_id']);
                 if (ProductDraft::isLink($link)) {
