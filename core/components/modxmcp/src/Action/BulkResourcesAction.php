@@ -61,6 +61,7 @@ final class BulkResourcesAction extends WriteAction {
         }
 
         list($result, $info) = Writer::run($context, $this->name(), function ($tx) use ($context, $modx, $kind, $operation, $ids, $args, $dry) {
+            $tx->deferCacheRefresh();
             $plan = array();
             $publish = array();
             // All of it or none: one resource that a person has open stops the whole operation, naming every such resource.
@@ -116,7 +117,8 @@ final class BulkResourcesAction extends WriteAction {
                 if ($dry || !$would) { continue; }
                 if ($operation === 'delete' || $operation === 'undelete') {
                     foreach ($kind->alsoAffected($modx, $id, array(), $operation) as $other) { $tx->touch($kind, $other); }
-                    Objects::process($modx, 'resource/' . $operation, array('id' => $id));
+                    $cache = $tx->processorCacheOptions($kind, Objects::resolveKey($context, $kind, $id), $operation);
+                    Objects::process($modx, 'resource/' . $operation, array('id' => $id) + $cache);
                 } elseif ($operation === 'publish') {
                     $publish[] = $id;
                 } else {

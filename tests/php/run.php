@@ -444,6 +444,8 @@ foreach (array('chunk', 'snippet') as $kindName) {
     foreach ($replaceSite->getCollection($kind->modelClass()) as $object) { $replaceSite->store($kind->modelClass(), $object->toArray() + $defaults); }
 }
 $replaceArgs = array('find' => 'replA', 'replacement' => 'done');
+$replaceCache = $replaceSite->getCacheManager();
+$replaceRefreshes = $replaceCache->refreshes;
 $plan = $call($replaceDev, 'replace', $replaceArgs + array('dry_run' => true));
 check('replace: dry run counts occurrences and supplies revisions', count($plan['objects']) === 3 && $plan['total_occurrences'] === 5
     && !$plan['truncated'] && array_keys($plan['revisions']) === array('chunk:1', 'chunk:2', 'snippet:1')
@@ -457,6 +459,8 @@ $applied = $call($replaceDev, 'replace', $replaceArgs + array('expected_revision
 check('replace: one changeset replaces all reviewed objects', $applied['total_occurrences'] === 5 && $applied['changeset_id'] === 1
     && count($replaceDev->journal()->changes(array(1))) === 3 && file_get_contents($replaceFile) === 'done done'
     && $replaceSite->row('modChunk', 1)['snippet'] === "done\ndone repla");
+check('replace: preview and rejected calls leave one full refresh for the real element batch',
+    $replaceCache->refreshes === $replaceRefreshes + 1 && end($replaceCache->providers) === array());
 $call($replaceDev, 'undo', array('changeset_id' => 1, 'confirm' => true));
 check('replace: undo restores all objects including static file', file_get_contents($replaceFile) === 'replA replA'
     && $call($replaceDev, 'get', array('kind' => 'chunk', 'id' => 1))['revision'] === $plan['revisions']['chunk:1']
@@ -486,8 +490,11 @@ $insensitive = $call($replaceDev, 'replace', $replaceArgs + array('dry_run' => t
 $done = $call($replaceDev, 'replace', $replaceArgs + array('expected_revisions' => $insensitive['revisions'], 'case_sensitive' => false));
 check('replace: insensitive real run', $done['total_occurrences'] === 6 && $replaceSite->row('modChunk', 1)['snippet'] === "done\ndone done");
 $zeroPlan = $call($replaceDev, 'replace', array('find' => 'done', 'replacement' => 'x', 'dry_run' => true));
+$replaceRefreshes = $replaceCache->refreshes;
 $zero = $call($replaceDev, 'replace', $replaceArgs + array('expected_revisions' => $zeroPlan['revisions']));
 check('replace: zero occurrences are returned without a changeset', $zero['total_occurrences'] === 0 && $zero['changeset_id'] === null && count($zero['objects']) === 3);
+$same = $call($replaceDev, 'replace', array('find' => 'done', 'replacement' => 'done', 'expected_revisions' => $zeroPlan['revisions']));
+check('replace: zero matches or identical replacements do not refresh', $replaceCache->refreshes === $replaceRefreshes && $same['total_occurrences'] > 0 && $same['changeset_id'] === null);
 unlink($replaceFile);
 $missingRevision = $call($replaceDev, 'get', array('kind' => 'chunk', 'id' => 2))['revision'];
 $e = throws('replace: missing static file is refused', ApiException::class, function () use ($call, $replaceDev, $replaceArgs, $missingRevision) {
@@ -551,6 +558,46 @@ foreach ($replaceFixtureBytes as $path => $bytes) {
     check('replace: every static fixture retains its original bytes', file_get_contents($path) === $bytes);
     unlink($path);
 }
+
+// Observe the resource providers and simulate native auto_publish during a deferred refresh.
+$batchSource = $call($replaceDev, 'create', array('kind' => 'resource', 'fields' => array('pagetitle' => 'Batch source', 'content' => 'batch content', 'published' => true)))['id'];
+$batchParent = $call($replaceDev, 'create', array('kind' => 'resource', 'fields' => array('pagetitle' => 'Batch parent', 'context_key' => 'shop')))['id'];
+$replaceRefreshes = $replaceCache->refreshes;
+$call($replaceDev, 'bulk_resources', array('operation' => 'move', 'ids' => array($batchSource), 'parent' => $batchParent));
+$batchContexts = array('contexts' => array('web', 'shop'));
+check('bulk: cross-context move refreshes the native resource providers once',
+    $replaceCache->refreshes === $replaceRefreshes + 1
+    && end($replaceCache->providers) === array('db' => array(), 'auto_publish' => $batchContexts, 'context_settings' => $batchContexts, 'resource' => $batchContexts));
+$batchReplaceArgs = array('find' => 'batch content', 'replacement' => 'new batch content', 'kinds' => array('resource'));
+$batchReplacePlan = $call($replaceDev, 'replace', $batchReplaceArgs + array('dry_run' => true));
+$replaceCache->onRefresh = static function () use ($replaceSite, $batchSource) {
+    $replaceSite->store('modResource', array('published' => 0) + $replaceSite->row('modResource', $batchSource));
+};
+$batchReplaced = $call($replaceDev, 'replace', $batchReplaceArgs + array('expected_revisions' => $batchReplacePlan['revisions']));
+$replaceCache->onRefresh = null;
+$batchActualRevision = $call($replaceDev, 'get', array('kind' => 'resource', 'id' => $batchSource))['revision'];
+$batchJournal = $replaceDev->journal()->changes(array($batchReplaced['changeset_id']));
+check('replace: refresh side effects appear in journal snapshots and returned revisions',
+    $replaceCache->refreshes === $replaceRefreshes + 2 && $replaceSite->row('modResource', $batchSource)['published'] === '0'
+    && $batchReplaced['objects'][0]['revision'] === $batchActualRevision && $batchJournal[0]['after_revision'] === $batchActualRevision);
+
+$batchChunkRevision = $call($replaceDev, 'get', array('kind' => 'chunk', 'id' => 1))['revision'];
+$replaceRefreshes = $replaceCache->refreshes;
+$batchRollbackSeen = false;
+$replaceCache->onRefresh = static function () use ($replaceSite, $replaceCache, $replaceRefreshes, &$batchRollbackSeen) {
+    if ($replaceCache->refreshes === $replaceRefreshes + 1) { throw new RuntimeException('Fixture cache flush failed.'); }
+    $batchRollbackSeen = $replaceSite->row('modChunk', 1)['snippet'] === "done\ndone done";
+    throw new RuntimeException('Fixture cleanup refresh failed.');
+};
+$e = throws('replace: flush failures roll the batch back', RuntimeException::class, function () use ($call, $replaceDev, $batchChunkRevision) {
+    $call($replaceDev, 'replace', array('find' => 'done', 'replacement' => 'new', 'expected_revisions' => array('chunk:1' => $batchChunkRevision)));
+});
+$replaceCache->onRefresh = null;
+$batchReleased = new \ModxMCP\Write\Lock($replaceDev->dataDir() . '/locks');
+$batchReleased->acquire('chunk:1');
+$batchReleased->releaseAll();
+check('replace: repeats refresh after rollback, preserves the original error and releases locks',
+    $e && $e->getMessage() === 'Fixture cache flush failed.' && $replaceCache->refreshes === $replaceRefreshes + 2 && $batchRollbackSeen);
 
 // Find usages: textual references and structural extras on an independent site.
 $usageDir = $siteDir . '/usages';
@@ -904,20 +951,32 @@ check('resource delete: undo restores the branch exactly', $call($editor, 'get',
 
 // Bulk
 $news = $call($editor, 'create', array('kind' => 'resource', 'fields' => array('pagetitle' => 'News')));
+$bulkCache = $site->getCacheManager();
+$bulkRefreshes = $bulkCache->refreshes;
 $dryBulk = $call($editor, 'bulk_resources', array('operation' => 'publish', 'ids' => array($home['id'], $about['id'], $news['id']), 'dry_run' => true));
 check('bulk: dry run lists only real changes', array_column($dryBulk['objects'], 'would_change') === array(array(), array('published'), array('published')) && $site->row('modResource', $news['id'])['published'] === '0');
 $published = $call($editor, 'bulk_resources', array('operation' => 'publish', 'ids' => array($home['id'], $about['id'], $news['id'])));
 check('bulk: one changeset for all', $published['count'] === 2 && $published['changeset_id'] !== null && $site->row('modResource', $about['id'])['published'] === '1');
+$call($editor, 'bulk_resources', array('operation' => 'publish', 'ids' => array($home['id'], $about['id'], $news['id'])));
+check('bulk: publish refreshes once, dry run and no-op never refresh', $bulkCache->refreshes === $bulkRefreshes + 1);
 $moved = $call($editor, 'bulk_resources', array('operation' => 'move', 'ids' => array($team['id']), 'parent' => $news['id']));
 check('bulk move: both parents follow', $site->row('modResource', $news['id'])['isfolder'] === '1' && $site->row('modResource', $about['id'])['isfolder'] === '0' && $moved['count'] === 3);
 $call($editor, 'undo', array('changeset_id' => $moved['changeset_id'], 'confirm' => true));
 check('bulk move: undo puts the tree back', $site->row('modResource', $team['id'])['parent'] === (string) $about['id'] && $site->row('modResource', $about['id'])['isfolder'] === '1' && $site->row('modResource', $news['id'])['isfolder'] === '0');
 $call($editor, 'bulk_resources', array('operation' => 'reorder', 'ids' => array($news['id'], $home['id'])));
 check('bulk reorder: menu order follows ids', $site->row('modResource', $news['id'])['menuindex'] === '0' && $site->row('modResource', $home['id'])['menuindex'] === '1');
+$bulkRefreshes = $bulkCache->refreshes;
 $e = throws('bulk: a missing id stops everything', ApiException::class, function () use ($call, $editor, $news) { $call($editor, 'bulk_resources', array('operation' => 'unpublish', 'ids' => array($news['id'], 999))); });
 check('bulk: nothing changed after the failure', $e && $e->errorCode === 'not_found' && $site->row('modResource', $news['id'])['published'] === '1');
+check('bulk: failure after a deferred processor refreshes once after rollback', $bulkCache->refreshes === $bulkRefreshes + 1);
+$bulkRefreshes = $bulkCache->refreshes;
+$site->options['syncsite_default'] = true;
 $binned = $call($editor, 'bulk_resources', array('operation' => 'delete', 'ids' => array($news['id'], $about['id'])));
+check('bulk: deleting multiple pages with syncsite_default refreshes once', $bulkCache->refreshes === $bulkRefreshes + 1);
+$site->options['syncsite_default'] = false;
 $call($editor, 'bulk_resources', array('operation' => 'undelete', 'ids' => array($about['id'])));
+check('bulk: undelete honors disabled syncsite_default', $bulkCache->refreshes === $bulkRefreshes + 1);
+unset($site->options['syncsite_default']);
 check('bulk delete/undelete', $site->row('modResource', $news['id'])['deleted'] === '1' && $site->row('modResource', $team['id'])['deleted'] === '0' && $binned['count'] === 3);
 throws('bulk: set_template needs a template', ApiException::class, function () use ($call, $editor, $news) { $call($editor, 'bulk_resources', array('operation' => 'set_template', 'ids' => array($news['id']))); });
 
@@ -10876,7 +10935,10 @@ $e = throws('rename: exact map refuses an open rewrite target', ApiException::cl
 check('rename: the manager lock leaves objects and journal unchanged',
     $e && $e->errorCode === 'locked' && $e->details['reason'] === 'open_in_manager' && $rnTables() === $rnBeforeConfirm && $rnChangesets() === $rnChangesetsBefore);
 $rnForce = $rnActor();
+$rnCache = $rnSite->getCacheManager();
+$rnRefreshes = $rnCache->refreshes;
 $rnDone = $rnOp($rnForce, 'chunk', 10, $rnConfirm, array('force' => true));
+check('rename: mixed rewrites refresh the full cache once', $rnCache->refreshes === $rnRefreshes + 1 && end($rnCache->providers) === array());
 check('rename: force with the exact map proceeds with the manager warning', count($rnForce->warnings) === 1 && strpos($rnForce->warnings[0], 'Rename reviewer') !== false);
 $rnSite->unlockResource(60);
 $rnChanges = $rnDev->journal()->changes(array($rnDone['changeset_id']));
@@ -10913,6 +10975,9 @@ check('rename: find_usages under the new name finds the rewritten objects', $rnF
 // undo reverts everything
 $call($rnDev, 'undo', array('changeset_id' => $rnDone['changeset_id'], 'confirm' => true));
 check('rename: undo puts every object and the file back', $rnTables() == $rnBeforeConfirm && $rnSite->row('modChunk', 10)['name'] === 'card');
+$rnRefreshes = $rnCache->refreshes;
+$call($rnDev, 'update', array('kind' => 'chunk', 'id' => 10, 'fields' => array('description' => 'Single write')));
+check('cache: an ordinary save still refreshes directly', $rnCache->refreshes === $rnRefreshes + 1);
 
 // a snippet
 $rnStore('chunk', array('id' => 21, 'name' => 'lister', 'snippet' => '<p>Chunk template</p>'));

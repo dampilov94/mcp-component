@@ -98,8 +98,10 @@ reconnection. For the general MODX cache, use `clear_cache` when appropriate.
   Restrictions such as disabled groups and `modxmcp.allow_run_processor` remain authoritative.
 - HTTPS proxy handling trusts only configured peers; IP/CIDR rules are shared with the
   allowlist. Avoid weakening authorization, filesystem boundaries or request validation.
-- Batch resource and static operations defer component-owned cache refreshes. MODX and
-  third-party processors may perform their own cache work and events.
+- `bulk_resources`, `replace` and `rename` defer cache refreshes from the native MODX
+  resource and element processors. Resource-only batches refresh the affected contexts
+  together. A batch with native element updates uses a full refresh. Third-party code
+  can still perform cache work in its events and processors.
 - `.env`, `.mcp.json`, `.local/`, `_reference/` and `_packages/` are ignored local files.
   They may contain credentials, backups, runtimes, build evidence or release artifacts.
 

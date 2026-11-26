@@ -298,7 +298,14 @@ class FakeResponse {
 class FakeCache {
     public $refreshes = 0;
     public $flushes = 0;
-    public function refresh() { $this->refreshes++; return true; }
+    public $providers = array();
+    public $onRefresh;
+    public function refresh(array $providers = array()) {
+        $this->refreshes++;
+        $this->providers[] = $providers;
+        if ($this->onRefresh) { ($this->onRefresh)($providers); }
+        return true;
+    }
     public function flushPermissions() { $this->flushes++; return true; }
     /** Folders cleaned with clean(['cache_key' => …]) (VirtualPage cleans `default/virtualpage`). */
     public $cleaned = array();
@@ -757,6 +764,7 @@ trait FakeResourceProcessors {
             }
             $resource = $this->getObject('modResource', array('id' => $data['id']));
             $this->invokeEvent($action === 'delete' ? 'OnDocFormDelete' : 'OnResourceUndelete', array('id' => $resource->get('id'), 'resource' => &$resource, 'children' => $children));
+            if (($data['syncsite'] ?? $this->getOption('syncsite_default')) || !empty($data['clearCache'])) { $this->getCacheManager()->refresh(); }
             return new FakeResponse(null, array('id' => $data['id']));
         }
         if ($action === 'publish' || $action === 'unpublish') {
@@ -768,7 +776,7 @@ trait FakeResourceProcessors {
             return new FakeResponse(null, array('id' => $data['id']));
         }
         if (!isset($data['pagetitle']) || $data['pagetitle'] === '') { return new FakeResponse('Please specify a title.'); }
-        $syncsite = !empty($data['syncsite']);
+        $syncsite = !empty($data['syncsite']) || !empty($data['clearCache']);
         unset($data['syncsite'], $data['clearCache']);
         if ($action === 'create') {
             $resource = $this->newObject('modResource');
@@ -1954,6 +1962,7 @@ class modX extends xPDO {
         if ($base === 'resource/') { return $this->resourceProcessor($action, $data, $path); }
         if (!isset(self::$processors[$base])) { return null; }
         list($class, $nameColumn) = self::$processors[$base];
+        $clearCache = $data['clearCache'] ?? true;
         unset($data['clearCache']);
         // Like the TV processors: input options arrive as inopt_<name>; create always sets the map, update only when one is given.
         if ($class === 'modTemplateVar') {
@@ -1999,7 +2008,7 @@ class modX extends xPDO {
         if ($events) { $this->invokeEvent($events[0], array('mode' => $action === 'create' ? 'new' : 'upd', 'data' => $object->toArray(), 'id' => $action === 'create' ? 0 : $object->get('id'), $events[4] => &$object, 'object' => &$object)); }
         if ($this->failBeforeSave === $path) { return new FakeResponse('Prevented by a plugin.'); }
         $object->save();
-        $this->cache->refresh();
+        if ($clearCache) { $this->cache->refresh(); }
         if ($events) { $this->invokeEvent($events[1], array('mode' => $action === 'create' ? 'new' : 'upd', 'id' => $object->get('id'), $events[4] => &$object, 'object' => &$object)); }
         if ($this->failProcessor === $path) { throw new RuntimeException('Simulated failure after save.'); }
         return new FakeResponse(null, array('id' => $object->get('id')));
