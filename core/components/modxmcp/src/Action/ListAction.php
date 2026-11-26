@@ -86,17 +86,24 @@ final class ListAction extends Action {
             // xPDO does not quote sort columns, and some are reserved words in MySQL (`key`).
             foreach ($kind->defaultSort() as $sort) { $query->sortby($modx->escape($sort[0]), $sort[1]); }
             $query->limit($limit, $start);
-            $objects = $modx->getCollection($kind->modelClass(), $query);
+            $projection = $kind->listColumns($names);
+            if ($projection !== null) { $query->select(array_map(array($modx, 'escape'), $projection)); }
+            $objects = $modx->getCollection($kind->modelClass(), $query, $projection === null);
         }
 
         $items = array();
-        foreach ($objects as $object) {
-            $item = array();
-            foreach ($names as $name) { $item[$name] = $kind->value($object, $name); }
-            // Every item can be addressed: string-key kinds always carry their key.
-            if ($kind->keyType() === 'string' && !array_key_exists('key', $item)) { $item = array('key' => $kind->publicKey($kind->keyOf($object))) + $item; }
-            $redacted = $kind->redact($context, $object, $item, array());
-            $items[] = $redacted[0] + $redacted[2];
+        try {
+            $kind->prepareList($context, $objects, $names);
+            foreach ($objects as $object) {
+                $item = array();
+                foreach ($names as $name) { $item[$name] = $kind->value($object, $name); }
+                // Every item can be addressed: string-key kinds always carry their key.
+                if ($kind->keyType() === 'string' && !array_key_exists('key', $item)) { $item = array('key' => $kind->publicKey($kind->keyOf($object))) + $item; }
+                $redacted = $kind->redact($context, $object, $item, array());
+                $items[] = $redacted[0] + $redacted[2];
+            }
+        } finally {
+            $kind->finishList();
         }
         $next = $start + count($items);
         return array('kind' => $kind->name(), 'total' => $total, 'items' => $items, 'next_start' => $next < $total ? $next : null);

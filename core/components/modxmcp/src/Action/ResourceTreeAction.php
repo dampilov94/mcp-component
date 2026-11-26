@@ -39,7 +39,7 @@ final class ResourceTreeAction extends Action {
     }
 
     public function run(array $args, Context $context) {
-        $kind = Objects::kind($context, 'resource');
+        Objects::kind($context, 'resource');
         $parent = isset($args['parent']) ? $args['parent'] : 0;
         $contextKey = isset($args['context']) ? $args['context'] : 'web';
         $depth = isset($args['depth']) ? $args['depth'] : 2;
@@ -50,21 +50,26 @@ final class ResourceTreeAction extends Action {
         } catch (\Throwable $e) {
             $marks = array();   // the markers are a convenience; the tree never fails because of them
         }
-        $nodes = $this->level($context->modx, $kind, $parent, $contextKey, $depth, $count, $truncated, $marks);
+        $nodes = $this->level($context->modx, $parent, $contextKey, $depth, $count, $truncated, $marks);
         return array('parent' => $parent, 'context' => $contextKey, 'nodes' => $nodes, 'returned' => $count, 'truncated' => $truncated);
     }
 
-    private function level(\modX $modx, $kind, $parent, $contextKey, $depth, &$count, &$truncated, array $marks) {
+    private function level(\modX $modx, $parent, $contextKey, $depth, &$count, &$truncated, array $marks) {
         $query = $modx->newQuery('modResource');
         $query->where(array('parent' => $parent, 'context_key' => $contextKey));
+        $query->select(array('id', 'pagetitle', 'alias', 'template', 'published', 'deleted', 'hidemenu', 'class_key'));
         $query->sortby('menuindex', 'ASC');
         $query->sortby('id', 'ASC');
+        $query->limit(self::NODE_LIMIT - $count + 1);
+        $resources = $modx->getCollection('modResource', $query, false);
+        $ids = array_map(function ($resource) { return (int) $resource->get('id'); }, $resources);
+        $childCounts = $this->childCounts($modx, $ids);
         $nodes = array();
-        foreach ($modx->getCollection('modResource', $query) as $resource) {
+        foreach ($resources as $resource) {
             if ($count >= self::NODE_LIMIT) { $truncated = true; break; }
             $count++;
             $id = (int) $resource->get('id');
-            $children = (int) $modx->getCount('modResource', array('parent' => $id));
+            $children = $childCounts[$id] ?? 0;
             $node = array(
                 'id' => $id, 'pagetitle' => (string) $resource->get('pagetitle'), 'alias' => (string) $resource->get('alias'),
                 'template' => (int) $resource->get('template'), 'published' => (bool) $resource->get('published'),
@@ -75,10 +80,24 @@ final class ResourceTreeAction extends Action {
             if ($resource->get('hidemenu')) { $node['hidemenu'] = true; }
             if ((string) $resource->get('class_key') !== 'modDocument') { $node['class_key'] = (string) $resource->get('class_key'); }
             if ($children > 0 && $depth > 1) {
-                $node['nodes'] = $this->level($modx, $kind, $id, $contextKey, $depth - 1, $count, $truncated, $marks);
+                $node['nodes'] = $this->level($modx, $id, $contextKey, $depth - 1, $count, $truncated, $marks);
             }
             $nodes[] = $node;
         }
         return $nodes;
+    }
+
+    private function childCounts(\modX $modx, array $ids): array {
+        if (!$ids) { return array(); }
+        $out = array();
+        $query = $modx->newQuery('modResource', array('parent:IN' => $ids));
+        $query->select(array('parent', 'COUNT(*) AS child_count'));
+        $query->groupby('parent');
+        if ($query->prepare() && $query->stmt->execute()) {
+            while ($row = $query->stmt->fetch(\PDO::FETCH_ASSOC)) { $out[(int) $row['parent']] = (int) $row['child_count']; }
+            return $out;
+        }
+        foreach ($ids as $id) { $out[$id] = (int) $modx->getCount('modResource', array('parent' => $id)); }
+        return $out;
     }
 }

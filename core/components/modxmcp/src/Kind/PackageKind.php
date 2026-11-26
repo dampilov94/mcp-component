@@ -42,6 +42,17 @@ final class PackageKind extends Kind {
     }
 
     public function defaultSort() { return array(array('package_name', 'ASC'), array('signature', 'ASC')); }
+    public function listColumns(array $fields): ?array {
+        $columns = array('signature');
+        foreach ($fields as $field) {
+            if ($field === 'version') {
+                $columns = array_merge($columns, array('version_major', 'version_minor', 'version_patch', 'release', 'release_index'));
+            } else {
+                $columns[] = $this->column($field);
+            }
+        }
+        return array_values(array_unique($columns));
+    }
     public function searchColumns() { return array('signature', 'package_name'); }
 
     public function keyType() { return 'string'; }

@@ -60,13 +60,20 @@ final class Ms2OrderKind extends AbstractMs2Kind {
         );
     }
 
+    public function prepareList(\ModxMCP\Context $context, array $objects, array $fields) {
+        foreach (array('status' => 'msOrderStatus', 'delivery' => 'msDelivery', 'payment' => 'msPayment') as $column => $class) {
+            if (in_array($column . '_name', $fields, true)) { $this->preloadListReferences($context->modx, $class, $objects, array($column)); }
+        }
+    }
+
     public function value($object, $field) {
         if ($field === 'delivery_name' || $field === 'payment_name') {
-            $row = $object->xpdo->getObject($field === 'delivery_name' ? 'msDelivery' : 'msPayment', array('id' => (int) $object->get($field === 'delivery_name' ? 'delivery' : 'payment')), false);
+            $delivery = $field === 'delivery_name';
+            $row = $this->listReference($object->xpdo, $delivery ? 'msDelivery' : 'msPayment', $object->get($delivery ? 'delivery' : 'payment'));
             return $row ? (string) $row->get('name') : null;
         }
         if ($field !== 'status_name') { return parent::value($object, $field); }
-        $status = $object->xpdo->getObject('msOrderStatus', array('id' => (int) $object->get('status')), false);
+        $status = $this->listReference($object->xpdo, 'msOrderStatus', $object->get('status'));
         return $status ? (string) $status->get('name') : '';
     }
 

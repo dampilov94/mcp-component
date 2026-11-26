@@ -1,6 +1,8 @@
 <?php
 namespace ModxMCP\Kind;
 
+use ModxMCP\Context;
+
 use ModxMCP\ApiException;
 use ModxMCP\Auth\Scope;
 
@@ -79,8 +81,28 @@ final class UserKind extends Kind {
         return $columns;
     }
 
+    private $listProfiles = null;
+
+    public function prepareList(Context $context, array $objects, array $fields) {
+        $definitions = $this->fields();
+        foreach ($fields as $field) {
+            if (($definitions[$field]['via'] ?? null) !== 'profile') { continue; }
+            $ids = array_map(array($this, 'keyOf'), $objects);
+            $this->listProfiles = array();
+            if ($ids) {
+                foreach ($context->modx->getCollection('modUserProfile', array('internalKey:IN' => $ids)) as $profile) {
+                    $this->listProfiles[(int) $profile->get('internalKey')] = $profile;
+                }
+            }
+            break;
+        }
+    }
+
+    public function finishList() { $this->listProfiles = null; }
+
     public function viaRow($object, $relation) {
-        return $relation === 'profile' ? $object->getOne('Profile') : null;
+        if ($relation !== 'profile') { return null; }
+        return $this->listProfiles === null ? $object->getOne('Profile') : ($this->listProfiles[(int) $object->get('id')] ?? null);
     }
 
     // ---- what the processors need ----

@@ -26,12 +26,14 @@ if (!$modx) {
 
 $action = isset($options[xPDOTransport::PACKAGE_ACTION]) ? $options[xPDOTransport::PACKAGE_ACTION] : '';
 if ($action === xPDOTransport::ACTION_INSTALL || $action === xPDOTransport::ACTION_UPGRADE) {
-    // Add-ons with dedicated modxMCP tooling. If present, those tools are usable here.
+    // Add-ons with dedicated modxMCP tooling. Installed integrations can be enabled in the component.
     $known = array(
         'minishop2'   => 'miniShop2 (kinds ms2_*)',
         'migx'        => 'MIGX (kind migx_config, MIGX TV values)',
         'virtualpage' => 'VirtualPage (kinds vp_*)',
         'pdotools'    => 'pdoTools (Fenom references and syntax check)',
+        'clientconfig' => 'ClientConfig (kind clientconfig_setting)',
+        'redirector'   => 'Redirector (kind redirect and resource.rename_with_redirect)',
     );
     $present = array();
     foreach ($known as $ns => $label) {

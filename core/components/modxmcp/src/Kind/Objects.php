@@ -4,6 +4,7 @@ namespace ModxMCP\Kind;
 use ModxMCP\ApiException;
 use ModxMCP\Auth\Scope;
 use ModxMCP\Context;
+use ModxMCP\Journal\Authors;
 use ModxMCP\Journal\Snapshot;
 use ModxMCP\Code\FenomCheck;
 use ModxMCP\Lint\PhpLint;
@@ -225,7 +226,20 @@ final class Objects {
             $details['last_change'] = array(
                 'changeset_id' => $last['changeset_id'], 'at' => $last['created_at'], 'source' => $last['source'], 'tool' => $last['tool'],
             );
+            try {
+                $details['last_change']['author'] = (new Authors($context->modx))->name($last);
+            } catch (\Throwable $e) {
+                $details['last_change']['author'] = Authors::UNKNOWN;
+            }
         }
+        try {
+            $stored = $context->blobs()->get($args['expected_revision']);
+            $expected = $stored === null ? null : json_decode($stored, true);
+            if (($expected['kind'] ?? null) === $kind->name() && ($expected['key'] ?? null) === (string) $key
+                && isset($expected['fields'], $expected['relations'])) {
+                $details['changed'] = Snapshot::changed($kind, $expected, $state);
+            }
+        } catch (\Throwable $e) { /* The conflict is still actionable without a retained snapshot. */ }
         throw new ApiException('revision_conflict', "{$kind->name()} {$key} has changed since it was read. Read it again and retry.", $details);
     }
 

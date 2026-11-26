@@ -15,8 +15,13 @@ final class ResourceGroupAccessKind extends AbstractAclKind {
         );
     }
 
+    public function prepareList(\ModxMCP\Context $context, array $objects, array $fields) {
+        parent::prepareList($context, $objects, $fields);
+        if (in_array('label', $fields, true)) { $this->preloadListReferences($context->modx, 'modResourceGroup', $objects, array('target')); }
+    }
+
     protected function targetLabel(\modX $modx, $object) {
-        $group = $modx->getObject('modResourceGroup', array('id' => (int) $object->get('target')), false);
+        $group = $this->listReference($modx, 'modResourceGroup', $object->get('target'));
         return $group ? (string) $group->get('name') : '#' . (int) $object->get('target');
     }
 }

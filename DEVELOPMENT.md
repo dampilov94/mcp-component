@@ -89,7 +89,7 @@ reconnection. For the general MODX cache, use `clear_cache` when appropriate.
   created by the install resolver and, for file-only deployments, on the first request that
   finds it missing; at that moment a 1.x `modxmcp.api_token` is imported as an admin token.
   Request IDs protect writes from accidental re-execution;
-  after an uncertain write, use `get_request_status` and reuse the same ID only for the
+  after an uncertain write, use `modx_request_status` and reuse the same ID only for the
   same request. Request history is stored in `core/modxmcp-data/requests` on the site,
   outside the component and MODX cache. Protect and back it up; deleting it loses replay
   protection history. Runtime state is not part of the transport package.
@@ -108,7 +108,7 @@ reconnection. For the general MODX cache, use `clear_cache` when appropriate.
 ## Release
 
 Only prepare a release when requested. Keep the version aligned in `_build/build.config.php`,
-`modxMCP::VERSION`, `package.json`, both root version fields in `package-lock.json`, and
+`Kernel::VERSION`, `package.json`, both root version fields in `package-lock.json`, and
 `CHANGELOG.md`. Run local checks. The builder needs a real MODX installation and reads
 `_build/`, `core/`, `assets/`, `README.md`, `CHANGELOG.md` and `LICENSE`. Run
 `_build/build.transport.php` in that environment; the transport ZIP is written to the build
