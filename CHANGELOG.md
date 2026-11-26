@@ -290,6 +290,7 @@ After alpha3:
   available draft selected when an older copy is restored.
 - Resolve unpublished-page previews in additional MODX contexts by checking the exact
   resource and context link.
+- Reject `modx_history` requests that supply an object ID without its kind.
 
 Stage 7 — manager:
 

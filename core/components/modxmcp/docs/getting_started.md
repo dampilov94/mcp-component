@@ -374,8 +374,8 @@ newly protected key can prevent restoration. Create and manage definitions in Cl
 ## Undo
 
 - `modx_checkpoint {label}` before a larger task.
-- `modx_history` — what was changed, newest first. Filter by `this_session` or `kind`. With
-  `kind`, pass `id` for a numeric ID or `key` for a string key.
+- `modx_history` — what was changed, newest first. Filter by `this_session` or `kind`.
+  To filter by one object, supply `kind` and either its numeric `id` or its string `key`.
 - `modx_history_diff {changeset_id}` — old and new values, and a line diff for code.
 - `modx_undo` with one of `changeset_id`, `last`, `this_session`, `to_checkpoint`.
   Without `confirm: true` it returns the plan. A deleted object comes back with the same
