@@ -82,6 +82,13 @@ final class BulkResourcesAction extends WriteAction {
                     $context->warnings[] = "resource {$id} is open in the manager by {$who['username']}; written anyway because force is set.";
                 }
             }
+            // A selected parent can put a later selected original in the trash, hiding its open draft.
+            if (!$dry && $operation === 'delete') {
+                foreach ($ids as $id) {
+                    $object = $kind->findByKey($modx, $id);
+                    if ($object) { $kind->assertObjectWritable($modx, $object, 'delete'); }
+                }
+            }
             foreach ($ids as $position => $id) {
                 $before = $tx->touch($kind, $id);
                 if ($before === null) { throw new ApiException('not_found', "No resource with id {$id}. Nothing was changed."); }

@@ -1433,7 +1433,7 @@ $pageSite->store('modContext', array('key' => 'web', 'name' => 'Web'));
 $pageSite->store('modContext', array('key' => 'other', 'name' => 'Other'));
 $pageSite->store('modContextSetting', array('context_key' => 'other', 'key' => 'site_url', 'value' => 'https://Other.Example:8443/sub/'));
 $pageSite->store('modContextSetting', array('context_key' => 'other', 'key' => 'http_host', 'value' => 'alias.example:8080'));
-$pageSite->store('modResource', array('id' => 1, 'pagetitle' => 'Страница', 'context_key' => 'web', 'uri' => 'page.html', 'published' => 1));
+$pageSite->store('modResource', array('id' => 1, 'pagetitle' => 'Страница', 'context_key' => 'web', 'uri' => 'page.html', 'published' => 1, 'deleted' => 0));
 $pageRead = new Context($pageSite, array('scope' => 'read') + $dev->token, $dev->corePath, function () {});
 $fetcher = new class implements ModxMCP\Verify\PageFetcher {
     public $response;
@@ -1612,10 +1612,12 @@ $pageSite->store('modResource', array('id' => 43, 'pagetitle' => 'Другой �
 $pageSite->store('modResource', array('id' => 44, 'pagetitle' => 'В корзине', 'context_key' => 'web', 'uri' => 'trash.html', 'published' => 0, 'deleted' => 1));
 $pageSite->store('modResource', array('id' => 45, 'pagetitle' => 'Чужой черновик', 'context_key' => 'web', 'uri' => 'other-draft.html', 'published' => 0, 'deleted' => 0));
 $pageSite->store('modResource', array('id' => 46, 'pagetitle' => 'Черновик менеджера', 'context_key' => 'web', 'uri' => 'mgr-draft.html', 'published' => 0, 'deleted' => 0));
+$pageSite->store('modResource', array('id' => 47, 'pagetitle' => 'Другой оригинал', 'context_key' => 'web', 'published' => 1, 'deleted' => 0));
+$pageSite->store('modResource', array('id' => 48, 'pagetitle' => 'Оригинал черновика менеджера', 'context_key' => 'web', 'published' => 1, 'deleted' => 0));
 $pageDrafts = new ModxMCP\Draft\DraftStore($pageSite);
 $pageDrafts->add(1, 42, 1700000000, 701, null, str_repeat('a', 64), null);
-$pageDrafts->add(1, 45, 1700000000, 702, null, str_repeat('b', 64), null);
-$pageDrafts->add(1, 46, 1700000000, null, 9, str_repeat('c', 64), null);
+$pageDrafts->add(47, 45, 1700000000, 702, null, str_repeat('b', 64), null);
+$pageDrafts->add(48, 46, 1700000000, null, 9, str_repeat('c', 64), null);
 $pageRead->setPageFetcher($hfetcher);
 $pkRender = RenderKeys::forModx($pageSite);
 $pkFiles = function () use ($pageSite) { return glob(rtrim($pageSite->getOption('core_path'), '/\\') . '/modxmcp-data/render/*'); };
@@ -8492,6 +8494,96 @@ check('draft preview: undo restores the draft without reviving its old share', $
     && $preview->redeem($beforeDiscardToken, $previewTime) === null && $preview->redeem($preview->issue($previewId, $previewTime), $previewTime) === $previewFields);
 $dSite->pdo->prepare('UPDATE modx_modxmcp_drafts SET base_state = NULL WHERE draft_id = ?')->execute(array($previewId));
 $previewUnavailable('draft preview: a draft without a saved base snapshot cannot issue a link');
+
+// Manager trash retains the stored link. Only the newest eligible draft can be selected.
+$trashDraftStore = new DraftStore($dSite);
+$trashDraftOriginal = $call($dDev, 'create', array('kind' => 'resource', 'fields' => array('pagetitle' => 'Original with a trashed draft', 'published' => true)))['id'];
+$trashDraftOld = $dInvoke($draftEditor, 'create_draft', $trashDraftOriginal)['draft_id'];
+$call($draftEditor, 'update', array('kind' => 'resource', 'id' => $trashDraftOld, 'fields' => array('content' => 'Old draft text')));
+$trashDraftGrant = $preview->issue($trashDraftOld, $previewTime);
+$trashDraftLink = $trashDraftStore->ofDraft($trashDraftOld);
+$trashDraftNative = static function ($operation, $id) use ($dSite, $dLast) {
+    $dSite->listeners[] = static function ($name, array $params) use ($dSite) { Recorder::handle($dSite, $name, $params); };
+    try {
+        $response = $dSite->runProcessor('resource/' . $operation, array('id' => $id));
+        if ($response->isError()) { throw new RuntimeException('Manager resource operation failed.'); }
+        return $dLast();
+    } finally {
+        array_pop($dSite->listeners);
+    }
+};
+$trashDraftList = static function (Context $actor) use ($dInvoke, $trashDraftOriginal) {
+    $items = array_column($dInvoke($actor, 'list_drafts', null)['drafts'], 'draft_id', 'original_id');
+    return $items[$trashDraftOriginal] ?? null;
+};
+$trashDraftDelete = $trashDraftNative('delete', $trashDraftOld);
+check('draft trash: manager deletion retires the open link without removing the stored link',
+    $trashDraftDelete['source'] === 'manager' && $trashDraftList($dDev) === null && $trashDraftList($draftEditor) === null
+    && $trashDraftStore->ofDraft($trashDraftOld) === $trashDraftLink && $preview->redeem($trashDraftGrant, $previewTime) === null);
+check('draft trash: deleting the original is no longer blocked by its trashed draft',
+    $call($dDev, 'delete', array('kind' => 'resource', 'id' => $trashDraftOriginal, 'dry_run' => true))['dry_run']);
+$trashApplyDenied = static function ($id) use ($dInvoke, $dDev) {
+    foreach (array(array(), array('confirm' => true)) as $args) {
+        $e = throws('draft trash: inactive or trashed links cannot be applied', ApiException::class, function () use ($dInvoke, $dDev, $id, $args) {
+            $dInvoke($dDev, 'apply_draft', $id, $args, array('force' => true));
+        });
+        check('draft trash: plan and forced application both return a validation error', $e && $e->errorCode === 'validation_failed');
+    }
+};
+$trashApplyDenied($trashDraftOld);
+$call($dDev, 'undo', array('changeset_id' => $trashDraftDelete['id'], 'confirm' => true));
+check('draft trash: undo restores the same open link, owner and baseline',
+    $trashDraftList($draftEditor) === $trashDraftOld && $trashDraftStore->ofOpenDraft($trashDraftOld) === $trashDraftLink);
+$trashDraftNative('delete', $trashDraftOld);
+$trashDraftNew = $dInvoke($otherEditor, 'create_draft', $trashDraftOriginal)['draft_id'];
+$dSite->pdo->prepare('UPDATE modx_modxmcp_drafts SET created_at = ? WHERE draft_id IN (?, ?)')->execute(array($trashDraftLink['created_at'], $trashDraftOld, $trashDraftNew));
+$trashDraftNative('undelete', $trashDraftOld);
+check('draft trash: the newer ID wins a tie before owner filtering after native undelete',
+    $trashDraftNew > $trashDraftOld && $trashDraftList($dDev) === $trashDraftNew && $trashDraftList($otherEditor) === $trashDraftNew
+    && $trashDraftList($draftEditor) === null && $trashDraftStore->ofOpenDraft($trashDraftOld) === null
+    && $trashDraftStore->ofDraft($trashDraftOld) === $trashDraftLink);
+$trashDraftMarks = $trashDraftStore->marks();
+check('draft trash: get and tree markers preserve provenance and select the same open draft',
+    $dGet($trashDraftOld)['draft_of'] === $trashDraftOriginal && $trashDraftMarks[$trashDraftOld]['draft_of'] === $trashDraftOriginal
+    && $dGet($trashDraftOriginal)['draft_id'] === $trashDraftNew && $trashDraftMarks[$trashDraftOriginal]['draft_id'] === $trashDraftNew);
+$trashApplyDenied($trashDraftOld);
+$trashDraftOwner = $dActor($draftRecord);
+$trashDraftOwner->setPageFetcher($hfetcher);
+foreach (array('update' => array('kind' => 'resource', 'id' => $trashDraftOld, 'fields' => array('content' => 'Replacement text')),
+    'check_page' => array('id' => $trashDraftOld)) as $trashAction => $trashArgs) {
+    $e = throws('draft trash: draft-only access to the superseded link is refused', ApiException::class, function () use ($call, $trashDraftOwner, $trashAction, $trashArgs) {
+        $call($trashDraftOwner, $trashAction, $trashArgs);
+    });
+    check('draft trash: superseded draft is outside its owner token scope', $e && $e->errorCode === 'forbidden_scope');
+}
+$e = throws('draft trash: cannot share a superseded draft', ApiException::class, function () use ($preview, $trashDraftOld, $previewTime) {
+    $preview->issue($trashDraftOld, $previewTime);
+});
+check('draft trash: a superseded draft has no shareable preview', $e && $e->errorCode === 'preview_unavailable');
+foreach (array('update' => array('kind' => 'resource', 'id' => $trashDraftOld, 'fields' => array('published' => true)),
+    'create' => array('kind' => 'resource', 'fields' => array('pagetitle' => 'Child of superseded draft', 'parent' => $trashDraftOld)),
+    'invoke' => array('kind' => 'resource', 'id' => $trashDraftOld, 'op' => 'create_draft')) as $trashAction => $trashArgs) {
+    $e = throws('draft trash: protections still apply to a superseded draft', ApiException::class, function () use ($call, $dDev, $trashAction, $trashArgs) {
+        $call($dDev, $trashAction, $trashArgs);
+    });
+    check('draft trash: a superseded draft cannot be published or used as a parent or original', $e && $e->errorCode === 'validation_failed');
+}
+$trashDraftNative('delete', $trashDraftNew);
+check('draft trash: a restored older draft becomes current when the newer draft goes to trash', $trashDraftList($draftEditor) === $trashDraftOld);
+$trashDraftNative('undelete', $trashDraftNew);
+$trashDraftNewRevision = $dGet($trashDraftNew)['revision'];
+$trashDraftDiscard = $dInvoke($dDev, 'discard_draft', $trashDraftOld, array('confirm' => true));
+check('draft trash: explicit discard removes the superseded draft without changing the current one',
+    $trashDraftDiscard['discarded'] && $dSite->row('modResource', $trashDraftOld) === null
+    && $trashDraftList($dDev) === $trashDraftNew && $dGet($trashDraftNew)['revision'] === $trashDraftNewRevision);
+$trashDraftNative('delete', $trashDraftOriginal);
+$trashApplyDenied($trashDraftOriginal);
+$trashApplyDenied($trashDraftNew);
+check('draft trash: the draft stays linked but leaves the open workflow while the original is trashed',
+    $trashDraftList($otherEditor) === null && $trashDraftStore->ofDraft($trashDraftNew)['original_id'] === $trashDraftOriginal);
+$trashDraftNative('undelete', $trashDraftOriginal);
+check('draft trash: native restoration of the original restores its open draft', $trashDraftList($otherEditor) === $trashDraftNew);
+$dInvoke($dDev, 'discard_draft', $trashDraftNew, array('confirm' => true));
 
 // Product drafts use the same draft links and manager approval with independent staged prices.
 $pdOwner = $sActor('draft_only', array('id' => 701));

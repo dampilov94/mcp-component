@@ -11,7 +11,7 @@ use ModxMCP\Context;
  * The table is not journaled. It is kept consistent with the resources, which are: a link whose draft (or original) is gone is
  * dropped by reconcile(), and when the draft was removed by a journaled change (apply, discard, an undo), the link is kept in
  * modxmcp_draft_archive under the changeset that removed it. Undoing that changeset brings the draft resource back, and
- * reconcile() then moves the link back from the archive. Open-link lookups check that both resources exist.
+ * reconcile() then moves the link back from the archive. The newest link with both resources outside the trash is open.
  */
 final class DraftStore {
     private $modx;
@@ -72,6 +72,10 @@ final class DraftStore {
         return $this->modx->getCount('modResource', array('id' => (int) $id)) > 0;
     }
 
+    private function outsideTrash($id) {
+        return $this->modx->getCount('modResource', array('id' => (int) $id, 'deleted' => 0)) > 0;
+    }
+
     private static function row(array $row) {
         return array(
             'id' => (int) ($row['id'] ?? 0),
@@ -83,26 +87,49 @@ final class DraftStore {
         );
     }
 
-    /** Every open draft (both resources exist), oldest first. */
+    /** One eligible draft per original, oldest first. Ownership limits the result, never the choice of open draft. */
     public function all($tokenId = null) {
+        return array_map(array(self::class, 'row'), $this->openRows($this->draftRows(), $tokenId));
+    }
+
+    private function openRows(array $rows, $tokenId = null) {
         $out = array();
-        $where = $tokenId === null ? '' : ' WHERE `token_id` = ? AND `user_id` IS NULL';
-        $params = $tokenId === null ? array() : array((int) $tokenId);
-        foreach ($this->run('SELECT * FROM ' . $this->t('drafts') . $where . ' ORDER BY `id` ASC', $params)->fetchAll(\PDO::FETCH_ASSOC) as $row) {
-            if ($this->exists($row['draft_id']) && $this->exists($row['original_id'])) { $out[] = self::row($row); }
+        $seen = array();
+        foreach ($rows as $row) {
+            $original = (int) $row['original_id'];
+            if (isset($seen[$original]) || !$this->outsideTrash($row['draft_id']) || !$this->outsideTrash($original)) { continue; }
+            $seen[$original] = true;
+            if ($tokenId === null || ($row['token_id'] !== null && (int) $row['token_id'] === (int) $tokenId && $row['user_id'] === null)) {
+                $out[] = $row;
+            }
         }
-        return $out;
+        return array_reverse($out);
     }
 
     /** The open draft of an original, or null. */
     public function ofOriginal($originalId) {
-        foreach ($this->run('SELECT * FROM ' . $this->t('drafts') . ' WHERE `original_id` = ? ORDER BY `id` ASC', array((int) $originalId))->fetchAll(\PDO::FETCH_ASSOC) as $row) {
-            if ($this->exists($row['draft_id']) && $this->exists($row['original_id'])) { return self::row($row); }
+        $rows = $this->draftRows($originalId);
+        if (!$rows || !$this->outsideTrash($originalId)) { return null; }
+        foreach ($rows as $row) {
+            if ($this->outsideTrash($row['draft_id'])) { return self::row($row); }
         }
         return null;
     }
 
-    /** The link of a draft resource, or null. */
+    /** A draft ID identifies the open link only if it is the newest eligible draft of its original. */
+    public function ofOpenDraft($draftId) {
+        $row = $this->draftRow($draftId);
+        $open = $row ? $this->ofOriginal($row['original_id']) : null;
+        return $open && $open['draft_id'] === (int) $draftId ? $open : null;
+    }
+
+    private function draftRows($originalId = null) {
+        $where = $originalId === null ? '' : ' WHERE `original_id` = ?';
+        $params = $originalId === null ? array() : array((int) $originalId);
+        return $this->run('SELECT * FROM ' . $this->t('drafts') . $where . ' ORDER BY `created_at` DESC, `draft_id` DESC', $params)->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** The stored link of a physically present draft, including trashed and superseded drafts. */
     public function ofDraft($draftId) {
         $row = $this->draftRow($draftId);
         return $row && $this->exists($row['draft_id']) && $this->exists($row['original_id']) ? self::row($row) : null;
@@ -144,12 +171,19 @@ final class DraftStore {
         return $this->ofDraft($resourceId) !== null;
     }
 
-    /** @return array [id => ['draft_of' => original id] | ['draft_id' => draft id]] for every open draft */
+    /** The draft keeps its original marker. Only the open draft is marked on the original. */
     public function marks() {
         $marks = array();
-        foreach ($this->all() as $link) {
-            $marks[$link['draft_id']] = array('draft_of' => $link['original_id']);
-            $marks[$link['original_id']] = array('draft_id' => $link['draft_id']);
+        $rows = $this->draftRows();
+        foreach ($this->openRows($rows) as $link) {
+            $marks[(int) $link['draft_id']]['draft_of'] = (int) $link['original_id'];
+            $marks[(int) $link['original_id']]['draft_id'] = (int) $link['draft_id'];
+        }
+        foreach ($rows as $row) {
+            $id = (int) $row['draft_id'];
+            if (!isset($marks[$id]['draft_of']) && $this->exists($id) && $this->exists($row['original_id'])) {
+                $marks[$id]['draft_of'] = (int) $row['original_id'];
+            }
         }
         return $marks;
     }
@@ -157,7 +191,9 @@ final class DraftStore {
     /** Ids of the draft resources. */
     public function draftIds() {
         $ids = array();
-        foreach ($this->all() as $link) { $ids[$link['draft_id']] = true; }
+        foreach ($this->draftRows() as $row) {
+            if ($this->exists($row['draft_id']) && $this->exists($row['original_id'])) { $ids[(int) $row['draft_id']] = true; }
+        }
         return $ids;
     }
 
@@ -217,11 +253,18 @@ final class DraftStore {
             if (!$this->exists($row['original_id'])) { continue; }
             $changeset = $context->journal()->changesets(array('ids' => array((int) $row['changeset_id'])), 1);
             if (!$changeset || $changeset[0]['status'] !== 'undone') { continue; }
-            if ($this->ofDraft($row['draft_id']) !== null || $this->ofOriginal($row['original_id']) !== null) { continue; }
+            if ($this->ofDraft($row['draft_id']) !== null || $this->hasStoredDraft($row['original_id'])) { continue; }
             $this->add($row['original_id'], $row['draft_id'], $row['created_at'], $row['token_id'], $row['user_id'], $row['base_revision'],
                 $row['base_state'] === null || $row['base_state'] === '' ? null : json_decode($row['base_state'], true));
             $this->run('DELETE FROM ' . $this->t('draft_archive') . ' WHERE `draft_id` = ?', array((int) $row['draft_id']));
         }
+    }
+
+    private function hasStoredDraft($originalId): bool {
+        foreach ($this->draftRows($originalId) as $row) {
+            if ($this->exists($row['draft_id'])) { return true; }
+        }
+        return false;
     }
 
     /** Archived links whose changeset the retention has removed can never be restored. */

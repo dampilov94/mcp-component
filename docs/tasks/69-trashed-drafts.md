@@ -20,3 +20,33 @@ Branch `task/69-trashed-drafts` from local `main` after task 68. Read spec secti
 
 The architect will verify native manager trash, restoration and journal undo on isolated MODX
 and check the normal draft flow on fordev.
+
+## Report
+
+Based on `main` at `6c451c9`.
+
+- `DraftStore.php` selects the newest link outside the trash by creation time and
+  draft ID, then applies the owner filter. Stored links still identify a draft for
+  tree provenance, audit, publication and creation guards, and undo.
+- `Drafts.php` validates the selected link in the apply plan and after locking the
+  original and draft for confirmation. Explicit discard still addresses a stored
+  draft ID. `DraftPolicy.php`, `CheckPageAction.php` and `DraftPreview.php` use the
+  open link for draft-only work and share links.
+- `BulkResourcesAction.php` checks selected originals before any delete processor
+  can cascade a parent deletion. Its existing per-item checks and execution order
+  still apply.
+- The fake MODX fixture exercises manager trash and undelete, recorded undo,
+  replacement and ownership, discarded-link identity and the existing guards.
+  The architect verified native MODX 2.8.8 trash, recorded undo, replacement,
+  restored-copy discard and original restoration.
+- `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6325 PHP checks and
+  43 Node tests.
+
+## Review
+
+- Native MODX 2.8.8 and MariaDB verified manager trash and undelete, undo of the recorded
+  trash operation with the same link, replacement by another token, explicit discard of
+  the old copy, and trash and restoration of the original.
+- Deployed seven files from `3be3d1e` to fordev and verified their hashes. Originals are
+  in `.local/fordev-before-3be3d1e/`. The MCP API created, discarded and restored a temporary
+  draft with its link. Session undo removed both temporary resources.

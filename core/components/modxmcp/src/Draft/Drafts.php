@@ -118,6 +118,14 @@ final class Drafts {
         return $link;
     }
 
+    private static function openLink(DraftStore $store, array $link) {
+        $open = $store->ofOriginal($link['original_id']);
+        if (!$open || $open['draft_id'] !== $link['draft_id']) {
+            throw new ApiException('validation_failed', 'Only the current open draft can be applied. The original and draft must both be outside the trash.');
+        }
+        return $open;
+    }
+
     private static function load(ResourceKind $kind, Context $context, $id) {
         $object = $kind->findByKey($context->modx, (int) $id);
         if (!$object) { throw new ApiException('not_found', "No resource with id {$id}."); }
@@ -160,7 +168,8 @@ final class Drafts {
 
     public static function planApply(ResourceKind $kind, Context $context, $object, array $args) {
         $modx = $context->modx;
-        $link = self::linkFor(self::store($context), $object->get('id'));
+        $store = self::store($context);
+        $link = self::openLink($store, self::linkFor($store, $object->get('id')));
         $original = self::load($kind, $context, $link['original_id']);
         $draft = self::load($kind, $context, $link['draft_id']);
         $product = ProductDraft::isLink($link);
@@ -185,11 +194,13 @@ final class Drafts {
 
     public static function apply(ResourceKind $kind, Context $context, Transaction $tx, $object, array $args) {
         $modx = $context->modx;
-        $link = self::linkFor(self::store($context), $object->get('id'));
+        $store = self::store($context);
+        $link = self::linkFor($store, $object->get('id'));
         $originalId = $link['original_id'];
         $draftId = $link['draft_id'];
         $force = !empty($args['force']);
         if ($tx->touch($kind, $originalId) === null || $tx->touch($kind, $draftId) === null) { throw new ApiException('not_found', 'The draft or its original no longer exists.'); }
+        $link = self::openLink($store, $link);
         // The call itself checked the resource it was made on.
         foreach (array($originalId, $draftId) as $other) {
             if ($other !== (int) $object->get('id')) { Objects::assertNotOpen($context, $kind, $other, array('force' => $force)); }
