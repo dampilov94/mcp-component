@@ -108,7 +108,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 69 | [Keep trashed drafts out of the open-draft workflow](69-trashed-drafts.md) | `task/69-trashed-drafts` | merged |
 | 70 | [Check exact render context membership](70-render-context-membership.md) | `task/70-render-context-membership` | merged |
 | 71 | [Require a kind for the history ID filter](71-history-object-filter.md) | `task/71-history-object-filter` | merged |
-| 72 | [Apply the query timeout on MariaDB](72-mariadb-query-timeout.md) | `task/72-mariadb-query-timeout` | specified |
+| 72 | [Apply the query timeout on MariaDB](72-mariadb-query-timeout.md) | `task/72-mariadb-query-timeout` | merged |
 
 ## Doing several briefs in a row
 
@@ -175,6 +175,10 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 72 is merged locally. fordev has `QueryDbAction.php` from `9126dbe` with its
+  original in `.local/fordev-before-9126dbe/`. Native MariaDB verified the effective
+  timeout and fractional restoration. The fordev SQL setting still refuses requests.
+  PHP 7.4.33 passed 6339 PHP checks and 43 Node tests.
 - Task 71 is merged locally. fordev has two files from `6451b58`, with originals in
   `.local/fordev-before-6451b58/`. Both routes refused an ID without its kind and accepted
   complete filters. PHP 7.4.33 passed 6330 PHP checks and 43 Node tests.

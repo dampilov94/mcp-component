@@ -31,3 +31,13 @@ Based on `main` at `a12db9f`.
   restored after both successful and failed queries.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6339 PHP checks and
   43 Node tests.
+
+## Review
+
+- Native MariaDB and MODX 2.8.8 used the ten-second session limit with previous values
+  of zero and 20.125 seconds, and kept the stricter 2.125-second limit. A failed statement
+  restored the original 30.750125-second value. The probe observed the session before
+  preparing a harmless read-only statement.
+- Deployed `QueryDbAction.php` from `9126dbe` to fordev and verified the hash. Its backup
+  is in `.local/fordev-before-9126dbe/`. The manifest and direct call both respected the
+  site's disabled SQL setting.

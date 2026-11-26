@@ -291,6 +291,8 @@ After alpha3:
 - Resolve unpublished-page previews in additional MODX contexts by checking the exact
   resource and context link.
 - Reject `modx_history` requests that supply an object ID without its kind.
+- Apply the ten-second SQL timeout on MariaDB, honor stricter session limits and restore
+  the prior timeout after the query.
 
 Stage 7 — manager:
 
