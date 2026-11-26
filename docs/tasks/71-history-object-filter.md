@@ -22,3 +22,11 @@ Based on `main` at `430d75f`.
   architect verifies both HTTP routes on the stand.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6330 PHP checks and
   43 Node tests.
+
+## Review
+
+- Both fordev API routes refused `id` without `kind` and accepted the complete filter.
+  Session and string-key filters also worked on the bridge route. The help described the
+  complete filter. The check made no changes to site objects.
+- Deployed two files from `6451b58` to fordev and verified their hashes. Originals are
+  in `.local/fordev-before-6451b58/`.

@@ -107,7 +107,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 68 | [Find active references before deleting elements](68-find-usages-reference-accuracy.md) | `task/68-find-usages-reference-accuracy` | merged |
 | 69 | [Keep trashed drafts out of the open-draft workflow](69-trashed-drafts.md) | `task/69-trashed-drafts` | merged |
 | 70 | [Check exact render context membership](70-render-context-membership.md) | `task/70-render-context-membership` | merged |
-| 71 | [Require a kind for the history ID filter](71-history-object-filter.md) | `task/71-history-object-filter` | specified |
+| 71 | [Require a kind for the history ID filter](71-history-object-filter.md) | `task/71-history-object-filter` | merged |
 
 ## Doing several briefs in a row
 
@@ -174,6 +174,9 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 71 is merged locally. fordev has two files from `6451b58`, with originals in
+  `.local/fordev-before-6451b58/`. Both routes refused an ID without its kind and accepted
+  complete filters. PHP 7.4.33 passed 6330 PHP checks and 43 Node tests.
 - Task 70 was merged locally on 2026-11-26. fordev has `RenderGate.php` from `5c92b04`,
   with its original in `.local/fordev-before-5c92b04/`. The regular preview and cleanup
   passed there. Native MODX 2.8.8 verified the exact secondary-context link and one-time
