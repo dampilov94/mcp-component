@@ -110,6 +110,7 @@ final class Rename {
         // One changeset: an object that is open in the manager stops all of it.
         foreach ($planned as $target) { Objects::assertNotOpen($context, $target['kind'], $target['id'], $args); }
 
+        $tx->deferCacheRefresh();
         $written = 0;
         $references = 0;
         foreach ($found['targets'] as $key => $target) {

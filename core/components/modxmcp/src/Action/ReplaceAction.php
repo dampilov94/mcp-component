@@ -64,6 +64,7 @@ final class ReplaceAction extends WriteAction {
             $selection[$key] = array($kinds[$m[1]], (int) $m[2]);
         }
         list($result, $info) = Writer::run($context, $this->name(), function ($tx) use ($context, $args, $expected, $selection) {
+            $tx->deferCacheRefresh();
             $states = array();
             $changed = array();
             foreach ($selection as $key => $item) {
@@ -102,16 +103,27 @@ final class ReplaceAction extends WriteAction {
             foreach ($selection as $key => $item) {
                 list($kind, $id) = $item;
                 list($column, $new, $count) = $plans[$key];
-                if ($count) { Objects::save($context, $tx, $kind, $id, array($column => $new), array()); }
+                if ($count && $new !== $states[$key]['fields'][$column]) {
+                    Objects::save($context, $tx, $kind, $id, array($column => $new), array());
+                }
                 $objects[] = array('kind' => $kind->name(), 'id' => $id,
                     'name' => (string) $states[$key]['fields'][$kind->column($kind->nameField())], 'occurrences' => $count,
-                    'revision' => Snapshot::revision(Snapshot::capture($context->modx, $kind, $id)));
+                    'revision' => $expected[$key]);
                 $total += $count;
             }
             return array('result' => array('objects' => $objects, 'total_occurrences' => $total), 'summary' => 'replace in ' . count($objects) . ' objects');
         });
+        $revisions = array();
         $reversible = true;
-        foreach ($info['changes'] as $change) { $reversible = $reversible && $change['reversible']; }
+        foreach ($info['changes'] as $change) {
+            $revisions[$change['kind'] . ':' . $change['id']] = $change['revision'];
+            $reversible = $reversible && $change['reversible'];
+        }
+        foreach ($result['objects'] as &$object) {
+            $key = $object['kind'] . ':' . $object['id'];
+            if (array_key_exists($key, $revisions)) { $object['revision'] = $revisions[$key]; }
+        }
+        unset($object);
         return $result + array('changeset_id' => $info['changeset_id'], 'reversible' => $reversible);
     }
     private function preview(array $args, Context $context, array $kinds) {

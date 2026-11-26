@@ -21,3 +21,23 @@ resource state during a refresh.
 - Test batch refresh counts, dry runs and no-ops, failure and restore, and ordinary saves.
   Run `npm run check` and `npm test` on PHP 7.4. The architect verifies real processors on
   isolated MODX and the ordinary flow on fordev.
+
+## Report
+
+Based on `main` at `10e78b5`.
+
+- The three batch paths opt into deferral in `Transaction.php`. `Objects.php` passes
+  the cache flags to supported core update processors, and `BulkResourcesAction.php`
+  supplies them to resource delete and undelete. The batch uses MODX's resource
+  providers with the context union, or a full refresh when an element processor
+  requires one.
+- The transaction refreshes before recording after-states and repeats the refresh
+  after rollback when necessary. Cache cleanup errors are logged without replacing
+  the original error. `ReplaceAction.php` returns committed revisions and skips
+  processor calls for byte-identical text.
+- The fake fixtures cover refresh counts, no-ops, cross-context scope, revision order,
+  failed cleanup, lock release and ordinary saves. They simulate the publication
+  side effect of a refresh. The architect checks native processors and scheduled
+  publication on MODX 2.8.8.
+- `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6351 PHP checks and
+  43 Node tests.

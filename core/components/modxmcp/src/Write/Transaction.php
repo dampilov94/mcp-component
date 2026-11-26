@@ -19,6 +19,9 @@ final class Transaction {
     private $context;
     private $tool;
     private $preview;
+    private $deferCache = false;
+    private $cacheContexts = array();
+    private $fullCacheRefresh = false;
     private $lock;
     private $touched = array();
     private $released = false;
@@ -43,6 +46,48 @@ final class Transaction {
     /** Take a lock that is not tied to an object (e.g. the package workspace), released with the transaction. */
     public function lock($key) {
         $this->lock->acquire($key);
+    }
+
+    /** Batch operations defer only the cache work of supported native processors. */
+    public function deferCacheRefresh() {
+        $this->deferCache = true;
+    }
+
+    public function processorCacheOptions(Kind $kind, $object, $operation, array $columns = array()): array {
+        if (!$this->deferCache || $this->preview || !$object) { return array(); }
+        $modx = $this->context->modx;
+        $path = $kind->processorPath() . $operation;
+        if (in_array($path, array('resource/update', 'resource/delete', 'resource/undelete'), true)) {
+            if ($operation === 'update') {
+                $class = $columns['class_key'] ?? $object->get('class_key');
+                // The core dispatcher delegates to an installed class-specific processor when there is one.
+                if (!in_array($class, array('', 'modResource', 'modDocument'), true) && class_exists($class . 'UpdateProcessor')) { return array(); }
+            }
+            if ($operation === 'update' || $modx->getOption('syncsite_default')) {
+                $this->cacheContexts[(string) $object->get('context_key')] = true;
+                if (isset($columns['context_key'])) { $this->cacheContexts[(string) $columns['context_key']] = true; }
+                // A move to a parent in another context changes the resource's context in the native processor.
+                if (!empty($columns['parent'])) {
+                    $parent = $kind->findByKey($modx, $columns['parent']);
+                    if ($parent) { $this->cacheContexts[(string) $parent->get('context_key')] = true; }
+                }
+            }
+            return array('syncsite' => 0, 'clearCache' => 0);
+        }
+        if (in_array($path, array('element/chunk/update', 'element/template/update', 'element/snippet/update', 'element/plugin/update', 'element/tv/update'), true)) {
+            $this->fullCacheRefresh = true;
+            return array('clearCache' => 0);
+        }
+        return array();
+    }
+
+    private function refreshDeferredCache() {
+        if (!$this->fullCacheRefresh && !$this->cacheContexts) { return; }
+        $cache = $this->context->modx->getCacheManager();
+        if (!$cache) { return; }
+        if ($this->fullCacheRefresh) { $cache->refresh(); return; }
+        $contexts = array('contexts' => array_map('strval', array_keys($this->cacheContexts)));
+        $cache->refresh(array('db' => array(), 'auto_publish' => $contexts, 'context_settings' => $contexts, 'resource' => $contexts));
     }
 
     /** Lock an object and remember its current state. Returns that state (null if absent). */
@@ -182,6 +227,8 @@ final class Transaction {
      */
     public function commit($summary, array $undoes = array(), $informational = false) {
         if ($this->preview) { return array('changeset_id' => null, 'changes' => array()); }
+        // Native refresh can publish scheduled resources. Capture the resulting state.
+        $this->refreshDeferredCache();
         $blobs = $this->context->blobs();
         $rows = array();
         $changes = array();
@@ -280,6 +327,13 @@ final class Transaction {
             } catch (\Throwable $e) {
                 $this->context->modx->log(\modX::LOG_LEVEL_ERROR, '[modxmcp] Rollback of ' . $subject->kindName() . ' ' . $subject->key() . ' failed: ' . $e->getMessage());
             }
+        }
+        try {
+            $this->refreshDeferredCache();
+        } catch (\Throwable $e) {
+            try {
+                $this->context->modx->log(\modX::LOG_LEVEL_ERROR, '[modxmcp] Could not refresh the cache after rollback: ' . $e->getMessage());
+            } catch (\Throwable $logError) { /* Cleanup must preserve the original error. */ }
         }
     }
 

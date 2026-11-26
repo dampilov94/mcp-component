@@ -342,6 +342,7 @@ final class Objects {
                 // A write-only field (a password) is never sent back; its stored value is a hash.
                 if (empty($definition['derived']) && empty($definition['write_only'])) { $data[$kind->column($name)] = $kind->processorValue($object, $name); }
             }
+            $data = $tx->processorCacheOptions($kind, $object, 'update', $columns) + $data;
             StaticFiles::withoutNativeCleanup($modx, $kind, function () use ($modx, $kind, $columns, $data) {
                 self::process($modx, $kind->processorPath() . 'update', $kind->processorData('update', $columns + $data + $kind->processorExtras('update')), $kind->processorOptions());
             });
