@@ -110,8 +110,8 @@ below) or append a `## Review` section to the brief with numbered change request
 | 71 | [Require a kind for the history ID filter](71-history-object-filter.md) | `task/71-history-object-filter` | merged |
 | 72 | [Apply the query timeout on MariaDB](72-mariadb-query-timeout.md) | `task/72-mariadb-query-timeout` | merged |
 | 73 | [Refresh the MODX cache once per write batch](73-batch-cache-refresh.md) | `task/73-batch-cache-refresh` | merged |
-| 74 | [Bound resource and lookup work in lists](74-list-performance.md) | `task/74-list-performance` | specified |
-| 75 | [Align manager hints, installer defaults and diagnostics](75-manager-and-diagnostics.md) | `task/75-manager-and-diagnostics` | specified |
+| 74 | [Bound resource and lookup work in lists](74-list-performance.md) | `task/74-list-performance` | merged |
+| 75 | [Align manager hints, installer defaults and diagnostics](75-manager-and-diagnostics.md) | `task/75-manager-and-diagnostics` | merged |
 
 ## Doing several briefs in a row
 
@@ -178,6 +178,14 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Tasks 73–75 are merged locally. fordev has the five runtime files from `2d15910` and
+  another 20 from `a19ff91`, with originals in `.local/fordev-before-2d15910/` and
+  `.local/fordev-before-a19ff91/`. Two-object replace and undo, projected resource lists,
+  draft markers, stale-revision details and fixture cleanup passed on fordev. Native
+  MODX 2.8.8 covered the cache refreshes and MariaDB projections. Chrome verified the
+  draft link hints. The combined suite passed 6352 PHP checks and 43 Node tests on PHP
+  7.4.33 with a longer subprocess timeout in the disposable copy. Installer defaults
+  changed in source and take effect in a newly built transport package.
 - Task 72 is merged locally. fordev has `QueryDbAction.php` from `9126dbe` with its
   original in `.local/fordev-before-9126dbe/`. Native MariaDB verified the effective
   timeout and fractional restoration. The fordev SQL setting still refuses requests.
