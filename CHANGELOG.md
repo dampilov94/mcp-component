@@ -293,6 +293,8 @@ After alpha3:
 - Reject `modx_history` requests that supply an object ID without its kind.
 - Apply the ten-second SQL timeout on MariaDB, honor stricter session limits and restore
   the prior timeout after the query.
+- Refresh the native MODX cache once per confirmed resource batch, replacement or rename.
+  Refresh after rollback when a batch has already attempted a cache-affecting save.
 
 Stage 7 — manager:
 

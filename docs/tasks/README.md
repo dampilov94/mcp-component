@@ -109,7 +109,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 70 | [Check exact render context membership](70-render-context-membership.md) | `task/70-render-context-membership` | merged |
 | 71 | [Require a kind for the history ID filter](71-history-object-filter.md) | `task/71-history-object-filter` | merged |
 | 72 | [Apply the query timeout on MariaDB](72-mariadb-query-timeout.md) | `task/72-mariadb-query-timeout` | merged |
-| 73 | [Refresh the MODX cache once per write batch](73-batch-cache-refresh.md) | `task/73-batch-cache-refresh` | specified |
+| 73 | [Refresh the MODX cache once per write batch](73-batch-cache-refresh.md) | `task/73-batch-cache-refresh` | merged |
 
 ## Doing several briefs in a row
 

@@ -41,3 +41,11 @@ Based on `main` at `10e78b5`.
   publication on MODX 2.8.8.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6351 PHP checks and
   43 Node tests.
+
+## Review
+
+- Real MODX 2.8.8 refreshed once per resource, replace and rename batch. Preview and
+  no-op batches did not refresh. Scheduled publication during a cache refresh appeared
+  in the result revision. A single-object save retained its normal cache behavior.
+- Deploying the five runtime files from `2d15910` to fordev preserved backups and matched
+  the expected hashes. Two temporary chunks passed replace preview, confirmation and undo.
