@@ -107,6 +107,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 68 | [Find active references before deleting elements](68-find-usages-reference-accuracy.md) | `task/68-find-usages-reference-accuracy` | merged |
 | 69 | [Keep trashed drafts out of the open-draft workflow](69-trashed-drafts.md) | `task/69-trashed-drafts` | merged |
 | 70 | [Check exact render context membership](70-render-context-membership.md) | `task/70-render-context-membership` | merged |
+| 71 | [Require a kind for the history ID filter](71-history-object-filter.md) | `task/71-history-object-filter` | specified |
 
 ## Doing several briefs in a row
 
