@@ -106,6 +106,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 67 | [Keep live draft archive links during cleanup](67-draft-archive-retention.md) | `task/67-draft-archive-retention` | merged |
 | 68 | [Find active references before deleting elements](68-find-usages-reference-accuracy.md) | `task/68-find-usages-reference-accuracy` | merged |
 | 69 | [Keep trashed drafts out of the open-draft workflow](69-trashed-drafts.md) | `task/69-trashed-drafts` | merged |
+| 70 | [Check exact render context membership](70-render-context-membership.md) | `task/70-render-context-membership` | specified |
 
 ## Doing several briefs in a row
 
