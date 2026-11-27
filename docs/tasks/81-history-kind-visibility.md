@@ -39,3 +39,10 @@ Based on `main` at `306004e`.
 - `npm run check` and `npm test` passed on WSL with PHP 7.4.33, 5721 PHP checks and
   43 Node tests. The test subprocess timeout was raised to 300 seconds in the
   isolated copy to accommodate the slower WSL run.
+
+## Review
+
+The five runtime files from `0fd4e44` and the updated guide were deployed and
+verified over FTPS on fordev. The original files are in `.local/fordev-before-task81/`.
+The stand's resource history filter and change details agreed over the two transports
+before and after deployment. Visibility cases used synthetic journal records offline.

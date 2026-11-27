@@ -314,6 +314,8 @@ After alpha3:
   label disabled groups and the read limit in MODX settings.
 - Warn in the manager when the recorder plugin is missing, disabled or missing events.
   Synchronize its event bindings once during package installation or upgrade.
+- Apply token visibility to journal metadata, including mixed changesets and recorded
+  order-status changes. Keep journal metadata available in manager history.
 
 Stage 7 — manager:
 

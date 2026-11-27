@@ -380,6 +380,8 @@ newly protected key can prevent restoration. Create and manage definitions in Cl
 - `modx_history` — what was changed, newest first. Filter by `this_session` or `kind`.
   To filter by one object, supply `kind` and either its numeric `id` or its string `key`.
 - `modx_history_diff {changeset_id}` — old and new values, and a line diff for code.
+  History and diffs show the kinds the token can read. A mixed changeset shows its
+  visible objects with a generic summary. Undo requires access to the whole changeset.
 - `modx_undo` with one of `changeset_id`, `last`, `this_session`, `to_checkpoint`.
   Without `confirm: true` it returns the plan. A deleted object comes back with the same
   id and its related rows.
