@@ -29,5 +29,12 @@ Based on `main` at `82627b2`.
 - Offline regression fixtures exercise sudo schedule changes, unchanged dates, historical
   account/login/profile transitions, manager history, a permitted contact undo and
   transaction rollback. All account fixtures are synthetic.
+
+## Review
+
+`npm run check` and `npm test` passed on PHP 7.4.33 with 6414 PHP checks and 43 Node tests.
+The four runtime files from `45293e0` were backed up, uploaded and verified over FTPS on
+fordev. The updated stand returned the user schema and listed the undo tool. The protection
+tests ran offline against fake MODX accounts.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6414 PHP checks and
   43 Node tests.

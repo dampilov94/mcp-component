@@ -300,6 +300,8 @@ After alpha3:
 - Show more security settings in the manager, label draft links, and align optional integration
   defaults for new installations. Preserve existing administrator settings on upgrades.
 - Include the last recorded author and available field differences in revision conflicts.
+- Protect scheduled login blocks on sudo users. Explicit undo respects the service-user
+  protection and preserves sudo accounts and their login state, including with `force`.
 
 Stage 7 — manager:
 

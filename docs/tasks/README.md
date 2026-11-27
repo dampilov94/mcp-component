@@ -112,6 +112,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 73 | [Refresh the MODX cache once per write batch](73-batch-cache-refresh.md) | `task/73-batch-cache-refresh` | merged |
 | 74 | [Bound resource and lookup work in lists](74-list-performance.md) | `task/74-list-performance` | merged |
 | 75 | [Align manager hints, installer defaults and diagnostics](75-manager-and-diagnostics.md) | `task/75-manager-and-diagnostics` | merged |
+| 77 | [Protect service and sudo users during writes and undo](77-protected-user-writes.md) | `task/77-protected-user-writes` | merged |
 
 ## Doing several briefs in a row
 
@@ -178,6 +179,10 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 77 is merged locally. fordev has the four runtime files from `45293e0`, verified
+  over FTPS. Originals are in `.local/fordev-before-task77/`. Read-only checks confirmed
+  that the user kind and undo tool are available on fordev. PHP 7.4.33 passed 6414 PHP
+  checks and 43 Node tests. Account protection was checked with synthetic users.
 - Tasks 73–75 are merged locally. fordev has the five runtime files from `2d15910` and
   another 20 from `a19ff91`, with originals in `.local/fordev-before-2d15910/` and
   `.local/fordev-before-a19ff91/`. Two-object replace and undo, projected resource lists,
