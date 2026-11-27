@@ -69,6 +69,8 @@ New chunks, snippets, templates and plugins are static by default, with files un
   whole branch back.
 - `modx_bulk_resources {operation, ids}` changes several resources as one changeset:
   `publish`, `unpublish`, `set_template`, `move`, `reorder`, `delete`, `undelete`.
+- Single and bulk deletion, including previews, stop if the affected branch contains
+  a live draft or an original with an open draft. Apply or discard the draft before deleting.
 - New pages are created with the site's defaults; pass `published: false` to keep a page
   hidden until it is ready.
 

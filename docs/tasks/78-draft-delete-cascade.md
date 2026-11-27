@@ -36,3 +36,10 @@ Based on `main` at `1d29d4c`.
   The architect verifies the native behavior independently.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6433 PHP checks and
   43 Node tests.
+
+## Review
+
+The three runtime files from `ab9de82` and the bundled guide were deployed to fordev
+and verified over FTPS. On the stand, both previews refused a nested draft and passed
+after discarding it. Session undo removed all temporary resources. Confirmed deletion,
+bulk preflight, protected branch selection and undo were exercised in the offline suite.
