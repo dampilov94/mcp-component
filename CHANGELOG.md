@@ -304,6 +304,8 @@ After alpha3:
   protection and preserves sudo accounts and their login state, including with `force`.
 - Refuse deletion of resource branches containing live drafts or originals with open drafts
   in single and bulk operations, including previews.
+- Use the configured MODX service account without attempting to set its sudo flag.
+  The account's existing permissions apply to native processors.
 
 Stage 7 — manager:
 

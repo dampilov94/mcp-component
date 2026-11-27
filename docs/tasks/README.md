@@ -114,6 +114,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 75 | [Align manager hints, installer defaults and diagnostics](75-manager-and-diagnostics.md) | `task/75-manager-and-diagnostics` | merged |
 | 77 | [Protect service and sudo users during writes and undo](77-protected-user-writes.md) | `task/77-protected-user-writes` | merged |
 | 78 | [Protect drafts when deleting a resource subtree](78-draft-delete-cascade.md) | `task/78-draft-delete-cascade` | merged |
+| 79 | [Use the service user's stored MODX permissions](79-service-user-permissions.md) | `task/79-service-user-permissions` | merged |
 
 ## Doing several briefs in a row
 
@@ -180,6 +181,11 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 79 is merged locally. fordev has the kernel and both setting lexicons from
+  `674f8cf`, verified over FTPS. Originals are in `.local/fordev-before-task79/`.
+  Protocol 2 and direct MCP HTTP answered with the existing service account. Account
+  state was verified offline with synthetic users. PHP 7.4.33 passed 6439 PHP checks
+  and 43 Node tests.
 - Task 78 is merged locally. fordev has the three runtime files from `ab9de82` and the
   updated guide, all verified over FTPS. Originals are in `.local/fordev-before-task78/`.
   Both deletion previews refused a nested draft and succeeded after discard. Session
