@@ -115,7 +115,7 @@ final class UndoAction extends WriteAction {
             foreach ($plan['items'] as $item) {
                 if ($item['open']) { $context->warnings[] = "{$item['subject']->kindName()} {$item['key']} is open in the manager by {$item['open']['username']}; undone anyway because force is set."; }
                 $before = $tx->touchSubject($item['subject']);
-                Undo::assertDraftPublication($context, $item['subject'], $item['target'], $ids);
+                Undo::assertTransition($context, $item['subject'], $before, $item['target'], $ids);
                 if ($item['subject'] instanceof GallerySubject) {
                     if (Snapshot::revision($before) !== $item['current_revision']) {
                         throw new ApiException('undo_conflict', 'The gallery changed while preparing undo. Review the new state and retry.');

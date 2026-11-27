@@ -13,7 +13,9 @@ use ModxMCP\Auth\Scope;
  */
 final class UserKind extends Kind {
     const SERVICE_MESSAGE = 'The service user of modxMCP cannot be changed through the API.';
-    const SUDO_MESSAGE = 'A user with the sudo flag cannot be deleted or copied, and its username, password, active and blocked state cannot be changed through the API.';
+    const SUDO_MESSAGE = 'A user with the sudo flag cannot be deleted or copied, and its username, password, active or block settings cannot be changed through the API.';
+    private const BLOCK_DATES = array('blockeduntil', 'blockedafter');
+    private const AUTH_COLUMNS = array('password', 'cachepwd', 'salt', 'hash_class', 'remote_key', 'remote_data');
 
     public function managerEvents() {
         return array(
@@ -114,6 +116,10 @@ final class UserKind extends Kind {
      * which the update processor needs: it resets an absent checkbox, sudo included, to off.
      */
     public function processorData($op, array $data) {
+        if ($op === 'update' && !empty($data['sudo'])) {
+            // Preserve the stored timestamps without asking MODX to parse the date strings again.
+            foreach (self::BLOCK_DATES as $column) { unset($data[$column]); }
+        }
         if (!array_key_exists('password', $data)) { return $data; }
         $password = $data['password'];
         unset($data['password']);
@@ -132,12 +138,12 @@ final class UserKind extends Kind {
 
     // ---- protection ----
 
-    private function isService(\modX $modx, $object) {
-        return (int) $object->get('id') === (int) $modx->getOption('modxmcp.service_user_id', null, 1);
+    private function isService(\modX $modx, $id) {
+        return (int) $id === (int) $modx->getOption('modxmcp.service_user_id', null, 1);
     }
 
     public function assertObjectWritable(\modX $modx, $object, $op) {
-        if ($this->isService($modx, $object)) { throw new ApiException('validation_failed', self::SERVICE_MESSAGE); }
+        if ($this->isService($modx, $object->get('id'))) { throw new ApiException('validation_failed', self::SERVICE_MESSAGE); }
         if (($op === 'delete' || $op === 'duplicate') && $object->get('sudo')) {
             throw new ApiException('validation_failed', self::SUDO_MESSAGE);
         }
@@ -152,14 +158,42 @@ final class UserKind extends Kind {
             $current = $this->rawValue($object, $column);
             if ($column === 'username' ? (string) $current !== (string) $columns[$column] : (bool) $current !== (bool) $columns[$column]) { $refused = true; }
         }
+        foreach (self::BLOCK_DATES as $column) {
+            if (!array_key_exists($column, $columns)) { continue; }
+            $current = $this->rawValue($object, $column);
+            $date = $columns[$column];
+            if (self::datetime($current) === $date) { continue; }
+            $timestamp = $date === '' ? 0 : strtotime(str_replace('-', '/', $date));
+            if ($timestamp !== (int) $current) { $refused = true; }
+        }
         if ($refused) { throw new ApiException('validation_failed', self::SUDO_MESSAGE); }
+    }
+
+    /** User-requested history operations use this guard. Transaction rollback restores its capture directly. */
+    public function assertExplicitUndo(\modX $modx, $id, ?array $current, ?array $target) {
+        if ($this->isService($modx, $id)) { throw new ApiException('not_reversible', self::SERVICE_MESSAGE); }
+        if (empty($current['fields']['sudo']) && empty($target['fields']['sudo'])) { return; }
+        if ($current === null || $target === null || self::protectedState($current) !== self::protectedState($target)) {
+            throw new ApiException('not_reversible', 'Undo cannot create or remove a sudo user or change its login or block settings.');
+        }
+    }
+
+    private static function protectedState(array $state): array {
+        $fields = $state['fields'];
+        $profile = $state['relations']['profile'][0] ?? null;
+        return array(
+            'sudo' => !empty($fields['sudo']), 'active' => !empty($fields['active']),
+            'profile_present' => $profile !== null,
+            'blocked' => !empty($profile['blocked']),
+            'blockeduntil' => (int) ($profile['blockeduntil'] ?? 0), 'blockedafter' => (int) ($profile['blockedafter'] ?? 0),
+        ) + array_intersect_key($fields, array_flip(array_merge(array('username', 'class_key'), self::AUTH_COLUMNS)));
     }
 
     // ---- what a diff and the journal may show ----
 
     /** The stored hash and everything that goes with it; the generic column-name pattern would miss cachepwd and hash_class. */
     public function secretColumns(array $state) {
-        return array('password', 'cachepwd', 'salt', 'hash_class', 'remote_key', 'remote_data', 'session_stale');
+        return array_merge(self::AUTH_COLUMNS, array('session_stale'));
     }
 
     public function maskRelationRows($name, array $rows) {
