@@ -4,6 +4,8 @@ namespace ModxMCP\Action;
 use ModxMCP\ApiException;
 use ModxMCP\Context;
 use ModxMCP\Kind\Objects;
+use ModxMCP\Kind\PluginKind;
+use ModxMCP\Kind\PropertySetKind;
 use ModxMCP\Schema;
 use ModxMCP\Write\Writer;
 
@@ -83,6 +85,7 @@ final class DuplicateAction extends WriteAction {
         }
         if ($notCopied) { $context->warnings[] = 'Not copied: ' . implode(', ', $notCopied); }
         Objects::assertWritableRelations($kind, $relations, $context);
+        if ($kind instanceof PropertySetKind) { $kind->assertRecorderLinks($context, null, $relations); }
         $code = $kind->codeField();
         Objects::lint($context, $kind, $columns, false, $code !== null && array_key_exists($code, $overrides));
         if ($this->isDryRun($args, $context)) {
@@ -93,6 +96,10 @@ final class DuplicateAction extends WriteAction {
         }
         $id = null;
         list(, $info) = Writer::run($context, $this->name(), function ($tx) use ($context, $kind, $columns, $relations, $sourceId, &$id) {
+            if ($kind instanceof PluginKind) {
+                $tx->lock('plugin:' . $sourceId);
+                $kind->assertObjectWritable($context->modx, Objects::resolveKey($context, $kind, $sourceId), 'duplicate');
+            }
             $id = Objects::save($context, $tx, $kind, null, $columns, $relations);
             return array('result' => array(), 'summary' => "duplicate {$kind->name()} {$sourceId} as {$id}");
         });

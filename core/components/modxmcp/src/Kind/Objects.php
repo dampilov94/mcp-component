@@ -337,6 +337,11 @@ final class Objects {
         $modx = $context->modx;
         $creating = $id === null;
         $object = $creating ? null : $kind->findByKey($modx, $id);
+        if ($kind instanceof PluginKind) {
+            $kind->assertColumns($columns, $creating);
+            if ($object) { $kind->assertObjectWritable($modx, $object, 'update'); }
+        }
+        if ($kind instanceof PropertySetKind) { $kind->assertRecorderLinks($context, $id, $relations); }
         if ($object && $kind instanceof ResourceKind) { $kind->assertUpdatable($modx, $object, $columns); }
         if ($object && $kind instanceof UserKind) {
             $kind->assertObjectWritable($modx, $object, 'update');

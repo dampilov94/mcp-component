@@ -6,6 +6,7 @@ use ModxMCP\Context;
 use ModxMCP\Draft\DraftPolicy;
 use ModxMCP\Journal\Snapshot;
 use ModxMCP\Kind\Objects;
+use ModxMCP\Kind\PluginKind;
 use ModxMCP\Schema;
 use ModxMCP\Write\Writer;
 
@@ -59,6 +60,7 @@ final class UpdateAction extends WriteAction {
             $before = $tx->touch($kind, $id);
             if ($before === null) { throw new ApiException('not_found', "No {$kind->name()} with " . Objects::keyText($kind, $id) . '.'); }
             if ($draftOnly) { DraftPolicy::assertOwnDraft($context, $id, $before['fields']); }
+            if ($kind instanceof PluginKind) { PluginKind::assertNameWritable($before['fields']['name']); }
             Objects::assertRevision($context, $kind, $id, $before, $args);
             if (!$dry) { Objects::assertNotOpen($context, $kind, $id, $args); }
             list($columns, $relations) = $kind->prepareUpdate($context, $before['fields'], $columns, $relations);

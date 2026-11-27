@@ -3,6 +3,7 @@ namespace ModxMCP\Action;
 
 use ModxMCP\Context;
 use ModxMCP\Kind\Objects;
+use ModxMCP\Kind\PropertySetKind;
 use ModxMCP\Schema;
 use ModxMCP\Write\Writer;
 
@@ -31,6 +32,7 @@ final class CreateAction extends WriteAction {
         Objects::assertStaticWrite($context, $kind, null, $columns);
         $relations = isset($args['relations']) ? $args['relations'] : array();
         Objects::assertWritableRelations($kind, $relations, $context);
+        if ($kind instanceof PropertySetKind) { $kind->assertRecorderLinks($context, null, $relations); }
         Objects::lint($context, $kind, $columns, !empty($args['skip_lint']));
         if ($this->isDryRun($args, $context)) {
             return $this->plan($context, array('kind' => $kind->name(), 'would_create' => array_keys($args['fields']), 'reversible' => true));

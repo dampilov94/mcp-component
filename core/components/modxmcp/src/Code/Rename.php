@@ -6,6 +6,7 @@ use ModxMCP\Context;
 use ModxMCP\Journal\Snapshot;
 use ModxMCP\Kind\Kind;
 use ModxMCP\Kind\Objects;
+use ModxMCP\Kind\PluginKind;
 use ModxMCP\Kind\Properties;
 use ModxMCP\Write\Transaction;
 
@@ -198,9 +199,11 @@ final class Rename {
                 $blocked = $content[3] || $content[4];
                 $text = $blocked ? (string) $holderObject->get($holder->column($field)) : $content[0];
                 if (!self::mentions($text, $old)) { continue; }
-                $documents[] = array('kind' => $holder, 'object' => $holderObject, 'field' => $field, 'text' => $text, 'blocked' => $blocked,
-                    'why' => $content[4] ? 'The static file is outside modxmcp.static_roots (or protected); it was not read, so the copy in the database was checked. Change the file by hand.'
-                        : 'The static file is missing; the copy in the database was checked.');
+                $recorder = $holder instanceof PluginKind && PluginKind::isRecorder($holderObject->get('name'));
+                $why = $content[4] ? 'The static file is outside modxmcp.static_roots (or protected); it was not read, so the copy in the database was checked. Change the file by hand.'
+                    : 'The static file is missing; the copy in the database was checked.';
+                $documents[] = array('kind' => $holder, 'object' => $holderObject, 'field' => $field, 'text' => $text, 'blocked' => $blocked || $recorder,
+                    'why' => $recorder ? PluginKind::RECORDER_ERROR : $why);
             }
         }
         $placeholderHolders = $what === 'tv' ? self::linkedToTv($context, $documents, $selfId, $old) : array();
@@ -230,12 +233,15 @@ final class Rename {
                 $holder = $holder ? self::writable($context, $holder->name()) : null;
                 if (!$holder) { continue; }
                 foreach ($modx->getCollection($class) as $holderObject) {
+                    $recorder = $holder instanceof PluginKind && PluginKind::isRecorder($holderObject->get('name'));
                     $stored = Properties::stored($holderObject);
                     $changes = array();
                     $other = array();
                     foreach ($stored as $propertyName => $entry) {
                         if (!isset($entry['value']) || !is_scalar($entry['value']) || trim((string) $entry['value']) !== $old) { continue; }
-                        if (preg_match(ReferenceRewriter::TEMPLATE_KEY, (string) $propertyName)) {
+                        if ($recorder) {
+                            $other[] = array('line' => 0, 'text' => $propertyName . ' = ' . $entry['value'], 'reason' => PluginKind::RECORDER_ERROR);
+                        } elseif (preg_match(ReferenceRewriter::TEMPLATE_KEY, (string) $propertyName)) {
                             $stored[$propertyName]['value'] = $newName;
                             $changes[] = array('where' => 'property ' . $propertyName, 'old' => (string) $entry['value'], 'new' => $newName, 'via' => 'property');
                         } else {

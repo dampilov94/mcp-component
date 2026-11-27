@@ -8,6 +8,8 @@ use ModxMCP\Draft\DraftStore;
 use ModxMCP\Draft\ProductDraft;
 use ModxMCP\Integration\GallerySubject;
 use ModxMCP\Integration\MiniShop2Gallery;
+use ModxMCP\Kind\PluginKind;
+use ModxMCP\Kind\PropertySetKind;
 use ModxMCP\Kind\UserKind;
 
 /**
@@ -126,8 +128,11 @@ final class Undo {
 
     /** Only explicit undo enforces this invariant. Writer rollback restores the exact captured state. */
     public static function assertTransition(Context $context, Subject $subject, $current, $target, array $changesetIds) {
-        if ($subject instanceof ObjectSubject && $subject->kind() instanceof UserKind) {
-            $subject->kind()->assertExplicitUndo($context->modx, $subject->key(), $current, $target);
+        if ($subject instanceof ObjectSubject) {
+            $kind = $subject->kind();
+            if ($kind instanceof UserKind) { $kind->assertExplicitUndo($context->modx, $subject->key(), $current, $target); }
+            if ($kind instanceof PluginKind) { PluginKind::assertExplicitUndo($current, $target); }
+            if ($kind instanceof PropertySetKind) { PropertySetKind::assertExplicitUndo($context->modx, $current, $target); }
         }
         self::assertDraftPublication($context, $subject, $target, $changesetIds);
     }

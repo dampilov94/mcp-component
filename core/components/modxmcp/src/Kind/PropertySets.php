@@ -37,11 +37,23 @@ final class PropertySets {
     }
 
     public static function link(\modX $modx, $setId, $class, $id) {
+        self::assertElementWritable($modx, $class, $id);
         Objects::process($modx, 'element/propertyset/addelement', array('propertyset' => (int) $setId, 'element' => (int) $id, 'element_class' => $class));
     }
 
     public static function unlink(\modX $modx, $setId, $class, $id) {
+        self::assertElementWritable($modx, $class, $id);
         Objects::process($modx, 'element/propertyset/removeelement', array('propertyset' => (int) $setId, 'element' => (int) $id, 'element_class' => $class));
+    }
+
+    public static function isRecorderElement(\modX $modx, $class, $id): bool {
+        if (strcasecmp((string) $class, self::ELEMENTS['plugin']) !== 0) { return false; }
+        $plugin = $modx->getObject('modPlugin', array('id' => (int) $id), false);
+        return $plugin && PluginKind::isRecorder($plugin->get('name'));
+    }
+
+    public static function assertElementWritable(\modX $modx, $class, $id) {
+        if (self::isRecorderElement($modx, $class, $id)) { throw new ApiException('validation_failed', PluginKind::RECORDER_ERROR); }
     }
 
     /** Check a list of property set ids and return it without repeats. */
@@ -96,17 +108,27 @@ final class PropertySets {
         return array_values($out);
     }
 
-    /** Make the elements of a property set exactly this list ([kind, id] pairs from checkElements()). */
-    public static function writeElements(\modX $modx, $setId, array $wanted) {
+    private static function elementChanges(\modX $modx, $setId, array $wanted): array {
         $key = function ($pair) { return $pair[0] . ':' . $pair[1]; };
         $current = array();
-        foreach (self::elementsOf($modx, $setId) as $pair) { $current[$key($pair)] = $pair; }
+        foreach ($setId === null ? array() : self::elementsOf($modx, $setId) as $pair) { $current[$key($pair)] = $pair; }
         $target = array();
         foreach ($wanted as $pair) { $target[$key($pair)] = $pair; }
-        foreach (array_diff_key($current, $target) as $pair) {
+        return array(array_diff_key($current, $target), array_diff_key($target, $current));
+    }
+
+    public static function assertElementChangesWritable(\modX $modx, $setId, array $wanted) {
+        list($removed, $added) = self::elementChanges($modx, $setId, $wanted);
+        foreach ($removed + $added as $pair) { self::assertElementWritable($modx, self::ELEMENTS[$pair[0]] ?? $pair[0], $pair[1]); }
+    }
+
+    /** Make the elements of a property set exactly this list ([kind, id] pairs from checkElements()). */
+    public static function writeElements(\modX $modx, $setId, array $wanted) {
+        list($removed, $added) = self::elementChanges($modx, $setId, $wanted);
+        foreach ($removed as $pair) {
             $class = isset(self::ELEMENTS[$pair[0]]) ? self::ELEMENTS[$pair[0]] : $pair[0];
             self::unlink($modx, $setId, $class, $pair[1]);
         }
-        foreach (array_diff_key($target, $current) as $pair) { self::link($modx, $setId, self::ELEMENTS[$pair[0]], $pair[1]); }
+        foreach ($added as $pair) { self::link($modx, $setId, self::ELEMENTS[$pair[0]], $pair[1]); }
     }
 }

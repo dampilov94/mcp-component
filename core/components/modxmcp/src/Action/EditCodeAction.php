@@ -6,6 +6,7 @@ use ModxMCP\Code\LineEdit;
 use ModxMCP\Context;
 use ModxMCP\Journal\Snapshot;
 use ModxMCP\Kind\Objects;
+use ModxMCP\Kind\PluginKind;
 use ModxMCP\Schema;
 use ModxMCP\Write\Writer;
 
@@ -44,13 +45,16 @@ final class EditCodeAction extends WriteAction {
         $field = $kind->codeField();
         if ($field === null) { throw new ApiException('validation_failed', "Kind '{$kind->name()}' has no code."); }
         if (!$args['edits']) { throw new ApiException('validation_failed', 'edits must not be empty.'); }
-        $id = $kind->keyOf(Objects::resolve($context, $kind, $args));
+        $object = Objects::resolve($context, $kind, $args);
+        if ($kind instanceof PluginKind) { $kind->assertObjectWritable($context->modx, $object, 'update'); }
+        $id = $kind->keyOf($object);
         $dry = $this->isDryRun($args, $context);
         $lines = array();
 
         list($result, $info) = Writer::run($context, $this->name(), function ($tx) use ($context, $kind, $field, $id, $args, $dry, &$lines) {
             $before = $tx->touch($kind, $id);
             if ($before === null) { throw new ApiException('not_found', "No {$kind->name()} with " . Objects::keyText($kind, $id) . '.'); }
+            if ($kind instanceof PluginKind) { PluginKind::assertNameWritable($before['fields']['name']); }
             Objects::assertRevision($context, $kind, $id, $before, $args);
             if (!$dry) { Objects::assertNotOpen($context, $kind, $id, $args); }
             if (!empty($before['static_file_missing'])) {

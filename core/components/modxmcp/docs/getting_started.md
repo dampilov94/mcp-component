@@ -52,6 +52,10 @@ by lines.
 New chunks, snippets, templates and plugins are static by default, with files under
 `core/elements/`; edit their code through the same object and code tools.
 `modx_invoke {kind, id, op: "make_static"}` converts an existing element.
+The packaged `modxMCP` plugin is read-only through the element tools. Maintain its code
+and event bindings from MODX or through a package update.
+Use the plugin and property-set kinds to change ordinary plugins and their links.
+`modx_run_processor` accepts the corresponding read processors.
 
 ## Resources
 
