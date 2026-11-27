@@ -115,6 +115,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 77 | [Protect service and sudo users during writes and undo](77-protected-user-writes.md) | `task/77-protected-user-writes` | merged |
 | 78 | [Protect drafts when deleting a resource subtree](78-draft-delete-cascade.md) | `task/78-draft-delete-cascade` | merged |
 | 79 | [Use the service user's stored MODX permissions](79-service-user-permissions.md) | `task/79-service-user-permissions` | merged |
+| 80 | [Finish the current component audit](80-component-audit-followups.md) | `task/80-component-audit-followups` | in progress |
 
 ## Doing several briefs in a row
 

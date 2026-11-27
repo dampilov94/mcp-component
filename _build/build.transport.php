@@ -217,28 +217,15 @@ $plugin->fromArray(array(
     'plugincode'  => \ModxMCP\Manager\Recorder::pluginCode($sources['source_core']),
     'category'    => 0,
 ), '', true, true);
-$pluginEvents = array();
-foreach (\ModxMCP\Manager\Recorder::pluginEvents() as $eventName) {
-    $pluginEvent = $modx->newObject('modPluginEvent');
-    $pluginEvent->fromArray(array('event' => $eventName, 'priority' => 0, 'propertyset' => 0), '', true, true);
-    $pluginEvents[] = $pluginEvent;
-}
-$plugin->addMany($pluginEvents, 'PluginEvents');
 $pluginVehicle = $builder->createVehicle($plugin, array(
     xPDOTransport::PRESERVE_KEYS   => false,
     xPDOTransport::UPDATE_OBJECT   => true,
     xPDOTransport::UNIQUE_KEY      => 'name',
-    xPDOTransport::RELATED_OBJECTS => true,
-    xPDOTransport::RELATED_OBJECT_ATTRIBUTES => array(
-        'PluginEvents' => array(
-            xPDOTransport::PRESERVE_KEYS => true,
-            xPDOTransport::UPDATE_OBJECT => true,
-            xPDOTransport::UNIQUE_KEY    => array('pluginid', 'event'),
-        ),
-    ),
+    xPDOTransport::RELATED_OBJECTS => false,
 ));
+$pluginVehicle->resolve('php', array('source' => $sources['resolvers'] . 'resolve.recorder.php'));
 $builder->putVehicle($pluginVehicle);
-$modx->log(modX::LOG_LEVEL_INFO, 'Packaged the manager recorder plugin with ' . count($pluginEvents) . ' events.');
+$modx->log(modX::LOG_LEVEL_INFO, 'Packaged the manager recorder plugin and its event resolver.');
 
 /* ---- package attributes ---- */
 $builder->setPackageAttributes(array(

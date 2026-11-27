@@ -176,6 +176,11 @@ final class Objects {
             $b = $value instanceof \stdClass || is_array($value) ? (array) Kind::objectValue((array) $value) : null;
             return $b !== null && $a === $b;
         }
+        if (($fields[$name]['format'] ?? null) === 'datetime') {
+            $current = Kind::datetime($stored);
+            if ($value === '') { return $current === ''; }
+            return $current !== '' && Kind::datetime($value) === $current;
+        }
         return (string) $stored === (string) (is_bool($value) ? (int) $value : $value);
     }
 

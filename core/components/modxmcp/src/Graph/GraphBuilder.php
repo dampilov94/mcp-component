@@ -33,7 +33,7 @@ final class GraphBuilder {
                     if ($bytes !== false) { $raw = $bytes; }
                 }
             }
-        } catch (\Exception $e) { $raw = ''; }
+        } catch (\Throwable $e) { $raw = ''; }
         // Preserve the old graph's fallback, including an empty or missing static file.
         return $raw === '' ? (string) $object->get($column) : $raw;
     }
@@ -651,23 +651,8 @@ final class GraphBuilder {
      */
     private function scanTvInputRefs($tv) {
         $refs = array();
-        $props = $tv->get('input_properties');
-        if (is_array($props) && $props) {
-            // MIGX keeps formtabs/columns as JSON *strings* inside input_properties, so the
-            // encoded blob has escaped quotes (and nested configs escape them twice). Unescape
-            // layer by layer, matching on each pass. Duplicate hits are harmless (edges dedupe).
-            $hay = json_encode($props);
-            for ($pass = 0; $pass < 3 && is_string($hay) && $hay !== ''; $pass++) {
-                if (preg_match_all('/"(inputTV|renderchunktpl|chunk|formtabs_chunk)"\s*:\s*"([^"]+)"/', $hay, $m, PREG_SET_ORDER)) {
-                    foreach ($m as $h) {
-                        $v = trim($h[2]);
-                        if ($v === '' || $v[0] === '@') { continue; }
-                        $refs[] = array('kind' => ($h[1] === 'inputTV') ? 'tv' : 'chunk', 'name' => $v, 'via' => 'migx');
-                    }
-                }
-                if (strpos($hay, '\\') === false) { break; }
-                $hay = stripcslashes($hay);
-            }
+        foreach (IntegrationReferences::migxReferences($tv->get('input_properties')) as $ref) {
+            $refs[] = $ref + array('via' => 'migx');
         }
         foreach (array('elements', 'default_text') as $f) {
             $v = (string) $tv->get($f);

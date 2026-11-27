@@ -48,6 +48,7 @@ final class Context {
 
     private $requestStoreFactory;
     private $pageFetcher;
+    private $resultFitCheck;
 
     public function __construct(\modX $modx, array $token, $corePath, callable $requestStoreFactory) {
         $this->modx = $modx;
@@ -56,7 +57,7 @@ final class Context {
         $this->capabilities = new Capabilities($modx);
         $this->actions = new Registry();
         $this->kinds = new KindRegistry($this);
-        $this->prompts = new \ModxMCP\Prompt\Registry();
+        $this->prompts = new \ModxMCP\Prompt\Registry($modx);
         $this->requestStoreFactory = $requestStoreFactory;
     }
 
@@ -108,6 +109,15 @@ final class Context {
     }
     public function setPageFetcher(PageFetcher $fetcher): void {
         $this->pageFetcher = $fetcher;
+    }
+
+    /** A transport may bound results further than the normal protocol 2 response limit. */
+    public function setResultFitCheck(callable $check): void {
+        $this->resultFitCheck = $check;
+    }
+
+    public function resultFits(array $result, array $extraWarnings = array()): bool {
+        return $this->resultFitCheck === null || ($this->resultFitCheck)($result, $this->requestId, array_merge($this->warnings, $extraWarnings));
     }
 
 }

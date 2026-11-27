@@ -198,6 +198,14 @@ final class RunProcessorAction extends WriteAction {
             'changeset_id' => $info['changeset_id'], 'reversible' => false, 'log' => PackageKind::logSince($modx, $offset));
         if ($outcome['total'] !== null) { $out['total'] = $outcome['total']; }
         if (!empty($outcome['truncated'])) { $out['truncated'] = true; }
+        if ($out['object'] && !$context->resultFits($out)) {
+            $out['truncated'] = true;
+            $context->warnings[] = 'The processor object was cut to fit the transport response limit.';
+            if (array_keys($out['object']) !== range(0, count($out['object']) - 1)) { $out['object'] = array(); }
+            while ($out['object'] && !$context->resultFits($out)) {
+                $out['object'] = array_slice($out['object'], 0, intdiv(count($out['object']), 2));
+            }
+        }
         return $out;
     }
 

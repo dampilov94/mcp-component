@@ -48,6 +48,15 @@ function testSite($dir) {
     if (getenv('MODXMCP_TEST_MS2')) { installMiniShop2($modx, $dir); }
     if (getenv('MODXMCP_TEST_MIGX')) { installMigx($modx, $dir); }
     if (getenv('MODXMCP_TEST_VIRTUALPAGE')) { installVirtualPage($modx, $dir); }
+    if (getenv('MODXMCP_TEST_ESCAPED_RESULTS')) {
+        $root = $dir . '/core/model/modx/processors/';
+        if (!is_dir($root . 'resource')) { mkdir($root . 'resource', 0700, true); }
+        if (!is_file($root . 'resource/getlist.class.php')) { touch($root . 'resource/getlist.class.php'); }
+        $modx->options['processors_path'] = $root;
+        $modx->stubProcessors['resource/getlist'] = static function () {
+            return new FakeResponse(null, array_fill(0, 8, array('value' => str_repeat("\"\\\t\n", 28))));
+        };
+    }
     return $modx;
 }
 

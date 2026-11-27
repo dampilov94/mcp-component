@@ -784,7 +784,8 @@ test("MCP over HTTP: older protocol versions, auth, methods and the bridge on th
 
 test("MCP over HTTP preserves warnings and bounds individual and batched responses", { skip: available ? false : "PHP with pdo_sqlite is not available" }, async (t) => {
   const limit = 2200;
-  const site = await startSite({ MODXMCP_TEST_MAX_RESPONSE_BYTES: String(limit), MODXMCP_TEST_ALLOW_RUN: "1" });
+  const site = await startSite({ MODXMCP_TEST_MAX_RESPONSE_BYTES: String(limit), MODXMCP_TEST_ALLOW_RUN: "1",
+    MODXMCP_TEST_ALLOW_ESCAPE: "1", MODXMCP_TEST_ESCAPED_RESULTS: "1" });
   t.after(site.stop);
   const token = site.info.tokens.admin;
   const tool = (id, name, args = {}) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name: `modx_${name}`, arguments: args } });
@@ -825,6 +826,32 @@ test("MCP over HTTP preserves warnings and bounds individual and batched respons
   assert.equal(combined.body[0].result.isError, false);
   assert.equal(combined.body[1].id, 7);
   assert.equal(combined.body[1].error.data.code, "response_too_large");
+
+  const escaped = "\"\\\t\n".repeat(28);
+  const queryArgs = { sql: ["SELECT ? AS value", ...Array(7).fill("SELECT ?")].join(" UNION ALL "), params: Array(8).fill(escaped) };
+  const query = tool('quoted " \\'.repeat(12), "query_db", queryArgs);
+  const readResult = ({ result }) => {
+    assert.equal(result.isError, false);
+    assert.deepEqual(result.structuredContent, JSON.parse(result.content[0].text));
+    assert.equal(result.structuredContent.truncated, true);
+    assert.match(result.content[1].text, /cut/);
+    return result.structuredContent;
+  };
+  const v2Query = await site.post(token, { v: 2, action: "query_db", args: queryArgs });
+  assert.equal(v2Query.body.ok, true);
+  const singleQuery = readResult((await rpc(query, "2025-11-25")).body);
+  assert.ok(singleQuery.returned > 0 && singleQuery.returned < v2Query.body.result.returned);
+  assert.ok(singleQuery.rows.every(([value]) => value === escaped));
+  const nearlyFullBatch = await rpc([{ jsonrpc: "2.0", method: "ping", id: "p".repeat(900) }, query], "2025-11-25");
+  assert.ok(readResult(nearlyFullBatch.body[1]).returned < singleQuery.returned, "the second item uses only the remaining bytes");
+
+  const boundedProcessor = tool("escaped processor", "run_processor",
+    { processor: "resource/getlist", confirm: true, _request_id: "bounded-processor-0001" });
+  const boundedProcessorResult = readResult((await rpc(boundedProcessor, "2025-11-25")).body);
+  assert.ok(boundedProcessorResult.performed && boundedProcessorResult.success);
+  assert.ok(boundedProcessorResult.object.length > 0 && boundedProcessorResult.object.length < 8);
+  assert.ok(boundedProcessorResult.object.every(({ value }) => value === escaped));
+  assert.deepEqual(readResult((await rpc(boundedProcessor, "2025-11-25")).body), boundedProcessorResult);
 
   const requestId = "oversized-write-0001";
   const write = await rpc(tool(8, "run", { text: "y".repeat(1300), _request_id: requestId }), "2025-11-25");

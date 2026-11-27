@@ -17,13 +17,21 @@ final class Registry {
     );
 
     private $prompts = null;
+    private $russian = false;
+
+    public function __construct(?\modX $modx = null) {
+        if ($modx === null) { return; }
+        $language = trim((string) $modx->getOption('manager_language', null, ''));
+        if ($language === '') { $language = trim((string) $modx->getOption('cultureKey', null, 'en')); }
+        $this->russian = (bool) preg_match('/^ru(?:[-_]|$)/i', $language);
+    }
 
     /** @return Prompt[] keyed by name */
     public function all() {
         if ($this->prompts === null) {
             $this->prompts = array();
             foreach (self::PROMPTS as $class) {
-                $prompt = new $class();
+                $prompt = new $class($this->russian);
                 $this->prompts[$prompt->name()] = $prompt;
             }
         }

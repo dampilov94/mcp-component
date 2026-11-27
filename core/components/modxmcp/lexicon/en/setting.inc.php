@@ -5,6 +5,10 @@ $_lang['setting_modxmcp.enabled_desc'] = 'Globally enables or disables the MODX 
 
 $_lang['setting_modxmcp.service_user_id'] = 'Service user ID';
 $_lang['setting_modxmcp.service_user_id_desc'] = 'The MODX user ID under which MCP executes processors and administrative actions. The account must exist, be active and have the MODX permissions required for these operations. An account without sudo can receive those permissions through access policies.';
+$_lang['setting_modxmcp.disabled_groups'] = 'Disabled MCP groups';
+$_lang['setting_modxmcp.disabled_groups_desc'] = 'Comma-separated capability groups disabled for all MCP tokens on this site. The modxMCP overview shows the available groups.';
+$_lang['setting_modxmcp.max_read_bytes'] = 'Read buffer limit in bytes';
+$_lang['setting_modxmcp.max_read_bytes_desc'] = 'Limits bytes read from logs and sets the maximum file size for file searches and line edits.';
 
 $_lang['setting_modxmcp.debug'] = 'MCP debug mode';
 $_lang['setting_modxmcp.debug_desc'] = 'When enabled, the API returns internal error details in the response. It is recommended to keep this disabled in production.';
