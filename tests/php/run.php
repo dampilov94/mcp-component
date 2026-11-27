@@ -9935,6 +9935,40 @@ $call($fRead, 'audit_site', array('checks' => array('fenom_syntax')));
 check('fenom audit: read only', $fBeforeAudit === array($fSite->tableDump('modChunk'), $fSite->tableDump('modTemplate'), $fJournal()));
 
 // --- Kernel helpers ---
+$handoffSite = new class extends modX {
+    public $dispatchUsers = array();
+    public function getVersionData() {
+        $this->dispatchUsers[] = $this->user->toArray('', true);
+        return parent::getVersionData();
+    }
+};
+$handoffKernel = new Kernel($handoffSite, 0);
+$handoffContext = new Context($handoffSite, $dev->token, $dev->corePath, function () {});
+$handoffSite->store('modUser', array('id' => 50, 'username' => 'service-fixture', 'active' => 1, 'sudo' => 0));
+$handoffSite->store('modUser', array('id' => 51, 'username' => 'sudo-fixture', 'active' => 1, 'sudo' => 1));
+$handoffSite->store('modUser', array('id' => 52, 'username' => 'inactive-fixture', 'active' => 0, 'sudo' => 0));
+foreach (array(50, 51) as $handoffId) {
+    $handoffSite->options['modxmcp.service_user_id'] = $handoffId;
+    $handoffBefore = $handoffSite->row('modUser', $handoffId);
+    $handoffSite->dispatchUsers = array();
+    $frame = $handoffKernel->dispatch($handoffContext, 'site_info', array(), new stdClass(), null);
+    check('service user: dispatch uses the full stored account with its existing sudo flag',
+        $frame['status'] === 200 && $handoffSite->dispatchUsers === array($handoffBefore)
+        && $handoffSite->user->toArray('', true) === $handoffBefore
+        && $handoffSite->row('modUser', $handoffId) === $handoffBefore);
+}
+$handoffPrevious = $handoffSite->user;
+foreach (array(52 => 'inactive', 53 => 'not found') as $handoffId => $handoffReason) {
+    $handoffSite->options['modxmcp.service_user_id'] = $handoffId;
+    $handoffSite->dispatchUsers = array();
+    $e = throws('service user: invalid configured account is refused', ApiException::class, function () use ($handoffKernel, $handoffContext) {
+        $handoffKernel->dispatch($handoffContext, 'site_info', array(), new stdClass(), null);
+    });
+    check('service user: refusal leaves the previous account and skips action dispatch',
+        $e && $e->errorCode === 'validation_failed' && strpos($e->getMessage(), $handoffReason) !== false
+        && $handoffSite->user === $handoffPrevious && $handoffSite->dispatchUsers === array());
+}
+
 check('canonical: key order does not matter', Kernel::canonical(array('b' => 1, 'a' => array('d' => 1, 'c' => 2))) === array('a' => array('c' => 2, 'd' => 1), 'b' => 1));
 check('canonical: list order is kept', Kernel::canonical(array(3, 1, 2)) === array(3, 1, 2));
 check('errors: every code has an HTTP status', min(ApiException::CODES) >= 400 && max(ApiException::CODES) <= 599);

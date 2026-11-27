@@ -4,7 +4,7 @@ $_lang['setting_modxmcp.enabled_desc'] = 'Globally enables or disables the MODX 
 
 
 $_lang['setting_modxmcp.service_user_id'] = 'Service user ID';
-$_lang['setting_modxmcp.service_user_id_desc'] = 'The MODX user ID under which MCP executes processors and administrative actions. The user must exist and be active.';
+$_lang['setting_modxmcp.service_user_id_desc'] = 'The MODX user ID under which MCP executes processors and administrative actions. The account must exist, be active and have the MODX permissions required for these operations. An account without sudo can receive those permissions through access policies.';
 
 $_lang['setting_modxmcp.debug'] = 'MCP debug mode';
 $_lang['setting_modxmcp.debug_desc'] = 'When enabled, the API returns internal error details in the response. It is recommended to keep this disabled in production.';

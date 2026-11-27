@@ -324,14 +324,13 @@ final class Kernel {
         return $raw;
     }
 
-    /** Actions run as the configured service user; what a token may do is decided by its scope. */
+    /** Actions run with the configured service user's MODX permissions and the token's scope. */
     public function actAsServiceUser() {
         $id = (int) $this->modx->getOption('modxmcp.service_user_id', null, 1);
         $user = $this->modx->getObject('modUser', array('id' => $id));
         if (!$user) { throw new ApiException('validation_failed', "Service user not found: {$id}."); }
         if (!$user->get('active')) { throw new ApiException('validation_failed', "Service user is inactive: {$id}."); }
         $this->modx->user = $user;
-        $this->modx->user->set('sudo', 1);
     }
 
     private function meta(Context $context, $requestId) {
