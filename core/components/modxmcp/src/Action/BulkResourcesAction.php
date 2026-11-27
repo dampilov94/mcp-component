@@ -64,6 +64,7 @@ final class BulkResourcesAction extends WriteAction {
             $tx->deferCacheRefresh();
             $plan = array();
             $publish = array();
+            $delete = array();
             // All of it or none: one resource that a person has open stops the whole operation, naming every such resource.
             $open = array();
             if (!$dry) {
@@ -83,18 +84,9 @@ final class BulkResourcesAction extends WriteAction {
                     $context->warnings[] = "resource {$id} is open in the manager by {$who['username']}; written anyway because force is set.";
                 }
             }
-            // A selected parent can put a later selected original in the trash, hiding its open draft.
-            if (!$dry && $operation === 'delete') {
-                foreach ($ids as $id) {
-                    $object = $kind->findByKey($modx, $id);
-                    if ($object) { $kind->assertObjectWritable($modx, $object, 'delete'); }
-                }
-            }
             foreach ($ids as $position => $id) {
                 $before = $tx->touch($kind, $id);
                 if ($before === null) { throw new ApiException('not_found', "No resource with id {$id}. Nothing was changed."); }
-                // A page with an open draft, and a draft, are not deleted around their draft (nothing was changed yet).
-                if ($operation === 'delete') { $kind->assertObjectWritable($modx, Objects::resolveKey($context, $kind, $id), 'delete'); }
                 $fields = $before['fields'];
                 $columns = array();
                 switch ($operation) {
@@ -111,11 +103,20 @@ final class BulkResourcesAction extends WriteAction {
                 foreach ($columns as $column => $value) {
                     if ((string) $fields[$column] !== (string) $value) { $would[] = $column; }
                 }
-                if ($operation === 'delete' && $fields['deleted'] !== '1') { $would[] = 'deleted'; }
+                if ($operation === 'delete') {
+                    if ($fields['deleted'] !== '1') {
+                        $kind->guardDeleteCascade($modx, $tx, $id);
+                        $would[] = 'deleted';
+                    } else {
+                        $kind->assertObjectWritable($modx, Objects::resolveKey($context, $kind, $id), 'delete');
+                    }
+                }
                 if ($operation === 'undelete' && $fields['deleted'] === '1') { $would[] = 'deleted'; }
                 $plan[] = array('id' => $id, 'pagetitle' => $fields['pagetitle'], 'would_change' => $would) + ($dry ? Objects::openPlan($context, $kind, $id) : array());
                 if ($dry || !$would) { continue; }
-                if ($operation === 'delete' || $operation === 'undelete') {
+                if ($operation === 'delete') {
+                    $delete[] = $id;
+                } elseif ($operation === 'undelete') {
                     foreach ($kind->alsoAffected($modx, $id, array(), $operation) as $other) { $tx->touch($kind, $other); }
                     $cache = $tx->processorCacheOptions($kind, Objects::resolveKey($context, $kind, $id), $operation);
                     Objects::process($modx, 'resource/' . $operation, array('id' => $id) + $cache);
@@ -128,6 +129,13 @@ final class BulkResourcesAction extends WriteAction {
             // Check every candidate before any update processor publishes a page.
             foreach ($publish as $id) {
                 Objects::save($context, $tx, $kind, $id, array('published' => 1), array());
+            }
+            // All selected subtrees were checked before entering a processor.
+            foreach ($delete as $id) {
+                $object = Objects::resolveKey($context, $kind, $id);
+                if ($object->get('deleted')) { continue; } // Already trashed by an earlier selected ancestor.
+                $cache = $tx->processorCacheOptions($kind, $object, 'delete');
+                Objects::process($modx, 'resource/delete', array('id' => $id) + $cache);
             }
             return array('result' => $plan, 'summary' => "{$operation} " . count($ids) . ' resources');
         }, $dry);
