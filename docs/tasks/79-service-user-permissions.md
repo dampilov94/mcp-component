@@ -27,3 +27,11 @@ Based on `main` at `9cb27ce`.
   and local accounts.
 - `npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 6439 PHP checks and
   43 Node tests.
+
+## Review
+
+Native MODX 2.8.8 source confirms that `modUser::set()` refuses changes to `sudo`
+outside setup. The kernel and both setting lexicons from `674f8cf` were deployed and
+verified over FTPS on fordev. Protocol 2 capabilities and direct MCP HTTP `tools/list`
+passed before and after deployment with the same account. The account cases in the
+offline suite use synthetic users.
