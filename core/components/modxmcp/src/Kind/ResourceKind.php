@@ -305,12 +305,32 @@ final class ResourceKind extends Kind {
     public function assertObjectWritable(\modX $modx, $object, $op) {
         if ($op !== 'delete') { return; }
         $id = (int) $object->get('id');
-        $link = (new DraftStore($modx))->linkOf($id);
+        $this->assertDeletableLink($id, (new DraftStore($modx))->linkOf($id));
+    }
+
+    private function assertDeletableLink($id, ?array $link) {
         if (!$link) { return; }
         if ($link['draft_id'] === $id) {
             throw new ApiException('validation_failed', "Resource {$id} is a draft of resource {$link['original_id']}. Use modx_invoke {kind: 'resource', op: 'discard_draft'} to throw it away or 'apply_draft' to put it on the page.");
         }
         throw new ApiException('validation_failed', "Resource {$id} has the open draft {$link['draft_id']}: discard or apply the draft first (modx_invoke {kind: 'resource', op: 'discard_draft' or 'apply_draft'}).");
+    }
+
+    /** Lock and capture the same descendants the delete processor will visit before checking their links. */
+    public function guardDeleteCascade(\modX $modx, Transaction $tx, $id) {
+        $ids = array((int) $id);
+        $skipped = array_fill_keys(array((int) $modx->getOption('site_start'), (int) $modx->getOption('site_unavailable_page')), true);
+        $descendants = isset($skipped[(int) $id]) ? array() : $this->descendants($modx, $id, $skipped);
+        foreach ($descendants as $child) {
+            $before = $tx->touch($this, $child);
+            // MODX visits already trashed descendants too, but their draft links do not block the deletion.
+            if ($before !== null && empty($before['fields']['deleted'])) { $ids[] = $child; }
+        }
+        $store = new DraftStore($modx);
+        foreach (array_chunk($ids, 200) as $page) {
+            $links = $store->listLinks($page);
+            foreach ($page as $resourceId) { $this->assertDeletableLink($resourceId, $links[$resourceId] ?? null); }
+        }
     }
 
     /** A draft never has children. */
@@ -815,14 +835,17 @@ final class ResourceKind extends Kind {
         return true;
     }
 
-    /** All descendants of a resource, breadth first. */
-    public function descendants(\modX $modx, $id) {
+    /** Descendants breadth first, skipping any excluded branch roots and their descendants. */
+    public function descendants(\modX $modx, $id, array $skipped = array()) {
         $all = array();
         $level = array((int) $id);
         while ($level) {
             $next = array();
             foreach ($level as $parent) {
-                foreach ($modx->getCollection('modResource', array('parent' => $parent)) as $child) { $next[] = (int) $child->get('id'); }
+                foreach ($modx->getCollection('modResource', array('parent' => $parent)) as $child) {
+                    $childId = (int) $child->get('id');
+                    if (!isset($skipped[$childId])) { $next[] = $childId; }
+                }
             }
             $all = array_merge($all, $next);
             if (count($all) > self::CASCADE_LIMIT) {

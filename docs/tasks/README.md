@@ -113,6 +113,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 74 | [Bound resource and lookup work in lists](74-list-performance.md) | `task/74-list-performance` | merged |
 | 75 | [Align manager hints, installer defaults and diagnostics](75-manager-and-diagnostics.md) | `task/75-manager-and-diagnostics` | merged |
 | 77 | [Protect service and sudo users during writes and undo](77-protected-user-writes.md) | `task/77-protected-user-writes` | merged |
+| 78 | [Protect drafts when deleting a resource subtree](78-draft-delete-cascade.md) | `task/78-draft-delete-cascade` | merged |
 
 ## Doing several briefs in a row
 
@@ -179,6 +180,10 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 78 is merged locally. fordev has the three runtime files from `ab9de82` and the
+  updated guide, all verified over FTPS. Originals are in `.local/fordev-before-task78/`.
+  Both deletion previews refused a nested draft and succeeded after discard. Session
+  undo removed every temporary resource. PHP 7.4.33 passed 6433 PHP checks and 43 Node tests.
 - Task 77 is merged locally. fordev has the four runtime files from `45293e0`, verified
   over FTPS. Originals are in `.local/fordev-before-task77/`. Read-only checks confirmed
   that the user kind and undo tool are available on fordev. PHP 7.4.33 passed 6414 PHP

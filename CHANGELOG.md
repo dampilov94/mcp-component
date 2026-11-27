@@ -302,6 +302,8 @@ After alpha3:
 - Include the last recorded author and available field differences in revision conflicts.
 - Protect scheduled login blocks on sudo users. Explicit undo respects the service-user
   protection and preserves sudo accounts and their login state, including with `force`.
+- Refuse deletion of resource branches containing live drafts or originals with open drafts
+  in single and bulk operations, including previews.
 
 Stage 7 — manager:
 

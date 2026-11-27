@@ -748,11 +748,12 @@ class FakeMs2Service {
 
 /** Stand-in for the core resource processors, with the behaviours that matter to callers. */
 trait FakeResourceProcessors {
-    private function descendantIds($id) {
+    private function descendantIds($id, array $skipped = array()) {
         $out = array();
         foreach ($this->getCollection('modResource', array('parent' => $id)) as $child) {
+            if (isset($skipped[(int) $child->get('id')])) { continue; }
             $out[] = $child->get('id');
-            $out = array_merge($out, $this->descendantIds($child->get('id')));
+            $out = array_merge($out, $this->descendantIds($child->get('id'), $skipped));
         }
         return $out;
     }
@@ -764,7 +765,9 @@ trait FakeResourceProcessors {
         if ($action === 'delete' || $action === 'undelete') {
             $resource = $this->getObject('modResource', array('id' => $data['id']));
             if (!$resource) { return new FakeResponse('Resource not found.'); }
-            $children = $this->descendantIds($data['id']);
+            $skipped = $action === 'delete'
+                ? array_fill_keys(array((int) $this->getOption('site_start'), (int) $this->getOption('site_unavailable_page')), true) : array();
+            $children = $this->descendantIds($data['id'], $skipped);
             if ($action === 'delete') { $this->invokeEvent('OnBeforeDocFormDelete', array('id' => $resource->get('id'), 'resource' => &$resource, 'children' => $children)); }
             foreach (array_merge(array($data['id']), $children) as $id) {
                 $item = $this->getObject('modResource', array('id' => $id));

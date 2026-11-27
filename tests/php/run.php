@@ -8817,6 +8817,70 @@ $trashDraftNative('undelete', $trashDraftOriginal);
 check('draft trash: native restoration of the original restores its open draft', $trashDraftList($otherEditor) === $trashDraftNew);
 $dInvoke($dDev, 'discard_draft', $trashDraftNew, array('confirm' => true));
 
+// Cascade deletion protects originals and linked drafts before any native processor starts.
+list($cascadeDraftSite, $cascadeDraftActor) = $retentionSite();
+$cascadeCreatePage = static function ($title, $parent = 0) use ($call, $cascadeDraftActor) {
+    return $call($cascadeDraftActor, 'create', array('kind' => 'resource', 'fields' => array('pagetitle' => $title, 'parent' => $parent)))['id'];
+};
+$cascadeRoot = $cascadeCreatePage('Cascade root');
+$cascadeMiddle = $cascadeCreatePage('Trashed intermediate', $cascadeRoot);
+$cascadeOriginal = $cascadeCreatePage('Descendant original', $cascadeMiddle);
+$cascadeDraft = $dInvoke($cascadeDraftActor, 'create_draft', $cascadeOriginal)['draft_id'];
+$cascadeFirst = $cascadeCreatePage('First selected resource');
+$cascadeDraftSite->store('modResource', array('deleted' => 1) + $cascadeDraftSite->row('modResource', $cascadeMiddle));
+$cascadeCases = array(
+    array('delete', array('kind' => 'resource', 'id' => $cascadeRoot)),
+    array('bulk_resources', array('operation' => 'delete', 'ids' => array($cascadeFirst, $cascadeRoot))),
+);
+$cascadeAssertRefused = static function (array $cases, $message) use ($call, $cascadeDraftActor, $cascadeDraftSite) {
+    foreach ($cases as list($tool, $args)) {
+        foreach (array(array('dry_run' => true), array('force' => true)) as $flags) {
+            $before = $cascadeDraftSite->tableDump('modResource');
+            $events = $cascadeDraftSite->events;
+            $e = throws('draft cascade: refuses a protected descendant', ApiException::class, function () use ($call, $cascadeDraftActor, $tool, $args, $flags) {
+                $call($cascadeDraftActor, $tool, $args + $flags);
+            });
+            check('draft cascade: refusal identifies the resource and runs no delete processor',
+                $e && $e->errorCode === 'validation_failed' && strpos($e->getMessage(), $message) !== false
+                && strpos($e->getMessage(), 'discard_draft') !== false
+                && $cascadeDraftSite->tableDump('modResource') === $before && $cascadeDraftSite->events === $events);
+        }
+    }
+};
+$cascadeAssertRefused($cascadeCases, "Resource {$cascadeOriginal} has the open draft {$cascadeDraft}");
+
+$cascadeOutside = $cascadeCreatePage('Original outside the selection');
+$cascadeLinkedOnly = $dInvoke($cascadeDraftActor, 'create_draft', $cascadeOutside)['draft_id'];
+$cascadeDraftSite->store('modResource', array('parent' => $cascadeMiddle) + $cascadeDraftSite->row('modResource', $cascadeLinkedOnly));
+$cascadeDraftSite->runProcessor('resource/delete', array('id' => $cascadeDraft));
+$cascadeAssertRefused($cascadeCases, "Resource {$cascadeLinkedOnly} is a draft of resource {$cascadeOutside}");
+$cascadeDraftSite->runProcessor('resource/delete', array('id' => $cascadeLinkedOnly));
+
+$cascadeProtected = array();
+foreach (array('site_start', 'site_unavailable_page') as $setting) {
+    $skipRoot = $cascadeCreatePage($setting, $cascadeRoot);
+    $skipOriginal = $cascadeCreatePage('Original below ' . $setting, $skipRoot);
+    $skipDraft = $dInvoke($cascadeDraftActor, 'create_draft', $skipOriginal)['draft_id'];
+    $cascadeDraftSite->options[$setting] = $skipRoot;
+    $cascadeProtected = array_merge($cascadeProtected, array($skipRoot, $skipOriginal, $skipDraft));
+}
+
+$cascadeAllowed = $call($cascadeDraftActor, 'delete', array('kind' => 'resource', 'id' => $cascadeRoot, 'dry_run' => true));
+check('draft cascade: trashed drafts and skipped branches do not prevent planning', $cascadeAllowed['dry_run']);
+$cascadeDeletes = count(array_keys($cascadeDraftSite->events, 'OnDocFormDelete', true));
+$cascadeDone = $call($cascadeDraftActor, 'bulk_resources', array('operation' => 'delete', 'ids' => array($cascadeRoot, $cascadeOriginal)));
+$cascadeDeleted = array_column($cascadeDone['objects'], 'id');
+check('draft cascade: overlapping selected roots use one processor and journal the live descendants',
+    in_array($cascadeRoot, $cascadeDeleted, true) && in_array($cascadeOriginal, $cascadeDeleted, true)
+    && !$cascadeDraftSite->getCount('modResource', array('id:IN' => $cascadeProtected, 'deleted' => 1))
+    && count(array_keys($cascadeDraftSite->events, 'OnDocFormDelete', true)) === $cascadeDeletes + 1);
+$cascadeUndo = $call($cascadeDraftActor, 'undo', array('changeset_id' => $cascadeDone['changeset_id'], 'confirm' => true));
+check('draft cascade: undo restores the live resources and preserves previously trashed drafts and parents',
+    $cascadeUndo['performed'] && $cascadeDraftSite->row('modResource', $cascadeRoot)['deleted'] === '0'
+    && $cascadeDraftSite->row('modResource', $cascadeOriginal)['deleted'] === '0'
+    && $cascadeDraftSite->row('modResource', $cascadeMiddle)['deleted'] === '1' && $cascadeDraftSite->row('modResource', $cascadeDraft)['deleted'] === '1'
+    && (new DraftStore($cascadeDraftSite))->ofDraft($cascadeDraft)['original_id'] === $cascadeOriginal);
+
 // Product drafts use the same draft links and manager approval with independent staged prices.
 $pdOwner = $sActor('draft_only', array('id' => 701));
 $pdOther = $sActor('draft_only', array('id' => 702));

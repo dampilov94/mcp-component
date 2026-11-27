@@ -6,6 +6,7 @@ use ModxMCP\Context;
 use ModxMCP\Code\Usages;
 use ModxMCP\Journal\Snapshot;
 use ModxMCP\Kind\Objects;
+use ModxMCP\Kind\ResourceKind;
 use ModxMCP\Kind\StaticFiles;
 use ModxMCP\Schema;
 use ModxMCP\Write\Writer;
@@ -49,6 +50,7 @@ final class DeleteAction extends WriteAction {
                 $other = $context->kinds->get($cascade[0]);
                 if ($other) { $tx->touch($other, $cascade[1]); }
             }
+            if ($kind instanceof ResourceKind) { $kind->guardDeleteCascade($context->modx, $tx, $id); }
             if ($dry) {
                 $related = array();
                 foreach ($before['relations'] + Snapshot::captureDeleteExtra($context->modx, $kind, $id) as $name => $rows) {
@@ -60,7 +62,9 @@ final class DeleteAction extends WriteAction {
                     'reversible' => true,
                 ) + Objects::openPlan($context, $kind, $id) + $this->usagePlan($context, $kind, $id));
             }
-            foreach ($kind->alsoAffected($context->modx, $id, array(), 'delete') as $other) { $tx->touch($kind, $other); }
+            if (!$kind instanceof ResourceKind) {
+                foreach ($kind->alsoAffected($context->modx, $id, array(), 'delete') as $other) { $tx->touch($kind, $other); }
+            }
             $staticPath = $kind->effectiveContent(Objects::resolveKey($context, $kind, $id))[2];
             if ($kind->usesProcessors()) {
                 Objects::process($context->modx, $kind->processorPath() . $kind->deleteProcessor(), $kind->processorKey($id), $kind->processorOptions());
