@@ -132,7 +132,7 @@ final class Journal {
      * @param array $filter session_id, token_id (the changes made with one API token), source, kind, object_key, since / until (unix time, inclusive), after_id, ids (int[]), status,
      *                      tool, query (substring of the summary or of an object's name),
      *                      exclude_undos (skip changesets that are themselves undos),
-     *                      hidden_kinds (exclude changesets that only contain these restricted kinds),
+     *                      hidden_kinds (exclude changesets that only contain these restricted kinds and restricted order records),
      *                      with_changes (skip changesets that record no change, e.g. a package install)
      */
     public function changesets(array $filter = array(), $limit = 20) {
@@ -193,6 +193,10 @@ final class Journal {
             $where[] = '(NOT EXISTS (SELECT 1 FROM ' . $changes . ' h WHERE h.`changeset_id` = c.`id` AND h.`kind` IN (' . $holders . '))'
                 . ' OR EXISTS (SELECT 1 FROM ' . $changes . ' v WHERE v.`changeset_id` = c.`id` AND v.`kind` NOT IN (' . $holders . ')))';
             $params = array_merge($params, $hidden, $hidden);
+            if (in_array(Visibility::ORDER_KIND, $hidden, true)) {
+                $where[] = '(c.`tool` <> ? OR c.`reversible` <> 0 OR EXISTS (SELECT 1 FROM ' . $changes . ' i WHERE i.`changeset_id` = c.`id`))';
+                $params[] = Visibility::ORDER_TOOL;
+            }
         }
         if (isset($filter['kind']) || isset($filter['object_key'])) {
             $sub = 'SELECT 1 FROM ' . $this->t('changes') . ' x WHERE x.`changeset_id` = c.`id`';
@@ -225,8 +229,8 @@ final class Journal {
     }
 
     /** One changeset with its changes (in recording order), or null. */
-    public function changeset($id) {
-        $rows = $this->changesets(array('ids' => array((int) $id)), 1);
+    public function changeset($id, array $filter = array()) {
+        $rows = $this->changesets(array('ids' => array((int) $id)) + $filter, 1);
         if (!$rows) { return null; }
         $rows[0]['changes'] = $this->changes(array((int) $id));
         return $rows[0];

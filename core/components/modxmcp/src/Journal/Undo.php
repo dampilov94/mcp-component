@@ -22,6 +22,7 @@ final class Undo {
      *               label, action (restore|recreate|remove), target (state|null), extra, conflict, open (who has it open in the manager, or null)
      */
     public static function plan(Context $context, array $changesets) {
+        Visibility::assertUndoable($context, $changesets);
         usort($changesets, function ($a, $b) { return $b['id'] - $a['id']; });
         $ids = array_column($changesets, 'id');
         $objects = array();

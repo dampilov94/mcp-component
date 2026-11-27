@@ -3598,8 +3598,10 @@ foreach (array('read', 'content', 'develop') as $scopeName) {
     $e = throws("user: {$scopeName} token describe", ApiException::class, function () use ($call, $actor) { $call($actor, 'describe', array('kind' => 'user')); });
     check("user: {$scopeName} token cannot describe users", $e && in_array($e->errorCode, array('unavailable', 'forbidden_scope'), true));
 }
-$readDiff = $call($uActor('read'), 'history_diff', array('changeset_id' => $changedPassword['changeset_id']));
-check('user: a read token does not get the diff of a user', !isset($readDiff['objects'][0]['changed']) && !$leaks($readDiff));
+$readDiff = throws('user: a read token cannot see a user-only changeset', ApiException::class, function () use ($call, $uActor, $changedPassword) {
+    $call($uActor('read'), 'history_diff', array('changeset_id' => $changedPassword['changeset_id']));
+});
+check('user: a restricted-only diff is not found', $readDiff && $readDiff->errorCode === 'not_found');
 $uSite->options['modxmcp.disabled_groups'] = 'access';
 foreach (array('list', 'get', 'create') as $groupAction) {
     $args = array('create' => array('kind' => 'user', 'fields' => array('username' => 'z', 'password' => $secretPw)), 'get' => array('kind' => 'user', 'id' => $ivanId), 'list' => array('kind' => 'user'))[$groupAction];
@@ -5868,6 +5870,15 @@ check('change_status: the changeset says what happened, has no objects and is no
     && $csHistory['reversible'] === false && $csHistory['objects'] === array() && $csHistory['status'] === 'committed');
 check('change_status: the order has no history of its own and the diff of the changeset is empty', $call($sAdmin, 'history', array('kind' => 'ms2_order'))['changesets'] === array() && $call($sAdmin, 'history', array('kind' => 'ms2_order', 'id' => 101))['changesets'] === array()
     && $call($sAdmin, 'history_diff', array('changeset_id' => $done['changeset_id']))['objects'] === array());
+foreach (array($sRead, $sActor('admin', array('denied_groups' => array('minishop2')))) as $orderHistoryActor) {
+    $orderHistoryId = $done['changeset_id'];
+    check('change_status: hidden order records do not consume a page slot',
+        $call($orderHistoryActor, 'history', array('limit' => 1))['changesets'][0]['changeset_id'] < $orderHistoryId);
+    $e = throws('change_status: hidden order record is unavailable by ID', ApiException::class, function () use ($call, $orderHistoryActor, $orderHistoryId) {
+        $call($orderHistoryActor, 'history_diff', array('changeset_id' => $orderHistoryId));
+    });
+    check('change_status: hidden order diff is not_found', $e && $e->errorCode === 'not_found');
+}
 $e = throws('change_status: undo by id', ApiException::class, function () use ($call, $sAdmin, $done) { $call($sAdmin, 'undo', array('changeset_id' => $done['changeset_id'], 'confirm' => true)); });
 check('change_status: the changeset is never undone', $e && $e->errorCode === 'not_reversible' && $sSite->row('msOrder', 101)['status'] === '2' && count($sSite->sentMails) === 1);
 $undoPlan = $call($sAdmin, 'undo', array('last' => 1));
@@ -7117,6 +7128,58 @@ $hSite->options['modxmcp.disabled_groups'] = 'access';
 $e = throws('history page: a site-wide disabled group still applies', ApiException::class, function () use ($hService, $hGroup) { $hService->undo(array('changeset_id' => $hGroup['changeset_id']), true, true); });
 check('history page: undo into a disabled group is refused', $e instanceof ApiException && $hSite->getCount('modUserGroup', array('name' => 'Редакторы')) === 1);
 $hSite->options['modxmcp.disabled_groups'] = '';
+
+// Journal visibility applies to the page selection, diff and entire undo plan.
+list($visibilitySite, $visibilityDev) = $retentionSite();
+$visibilityContext = static function ($scope, array $denied = array()) use ($visibilitySite, $visibilityDev) {
+    return new Context($visibilitySite, array('scope' => $scope, 'denied_groups' => $denied) + $visibilityDev->token, $visibilityDev->corePath, function () {});
+};
+$visibilityRead = $visibilityContext('read');
+$visibilityDenied = $visibilityContext('admin', array('access'));
+$visibilityJournal = $visibilityDev->journal();
+$visibilityChunk = $call($visibilityDev, 'create', array('kind' => 'chunk', 'fields' => array('name' => 'Public journal fixture', 'static' => false)));
+$visibilityUpdate = $call($visibilityDev, 'update', array('kind' => 'chunk', 'id' => $visibilityChunk['id'], 'fields' => array('description' => 'Keep this change')));
+$visibilityPublicChange = $visibilityJournal->changes(array($visibilityUpdate['changeset_id']))[0];
+$visibilityPrivateChange = array('kind' => 'user', 'object_key' => '950', 'label' => 'Private profile fixture', 'op' => 'update',
+    'before_revision' => null, 'after_revision' => null, 'reversible' => false, 'note' => 'Private note fixture');
+$visibilityMixed = $visibilityJournal->commit(array('tool' => 'update', 'summary' => 'Mixed with private profile fixture'), array($visibilityPublicChange, $visibilityPrivateChange));
+$visibilityPrivate = $visibilityJournal->commit(array('tool' => 'update', 'summary' => 'Private summary fixture'), array($visibilityPrivateChange));
+$visibilityOrder = $visibilityJournal->commit(array('tool' => 'invoke', 'summary' => 'Private order status fixture'), array());
+$visibilityOther = $visibilityJournal->commit(array('tool' => 'run', 'summary' => 'Ordinary informational fixture'), array());
+
+$visibilityPage = $call($visibilityRead, 'history', array('limit' => 3))['changesets'];
+check('journal visibility: hidden records do not fill the page and unrelated informational records stay',
+    array_column($visibilityPage, 'changeset_id') === array($visibilityOther, $visibilityMixed, $visibilityUpdate['changeset_id'])
+    && $visibilityPage[1]['summary'] === \ModxMCP\Action\HistoryAction::RESTRICTED_SUMMARY
+    && array_column($visibilityPage[1]['objects'], 'kind') === array('chunk'));
+check('journal visibility: filters on restricted kinds cannot identify mixed changesets',
+    $call($visibilityRead, 'history', array('kind' => 'user', 'id' => 950))['changesets'] === array()
+    && $call($visibilityDenied, 'history', array('kind' => 'user'))['changesets'] === array());
+$visibilityDiff = $call($visibilityRead, 'history_diff', array('changeset_id' => $visibilityMixed));
+check('journal visibility: mixed diffs return only visible objects and a generic summary',
+    $visibilityDiff['summary'] === \ModxMCP\Action\HistoryAction::RESTRICTED_SUMMARY
+    && array_column($visibilityDiff['objects'], 'kind') === array('chunk'));
+foreach (array(array('changeset_id' => $visibilityPrivate), array('changeset_id' => $visibilityMixed), array('changeset_id' => $visibilityOrder), array('last' => 3)) as $visibilityUndo) {
+    $e = throws('journal visibility: a restricted selection cannot be undone', ApiException::class, function () use ($call, $visibilityDev, $visibilityUndo) {
+        $call($visibilityDev, 'undo', $visibilityUndo + array('confirm' => true, 'force' => true));
+    });
+    check('journal visibility: undo does not reveal private summaries, object labels or notes',
+        $e && $e->errorCode === 'not_found' && $e->getMessage() === 'No accessible changeset for the selected undo.');
+}
+check('journal visibility: a rejected mixed undo leaves the visible resource and journal as they were',
+    $visibilityJournal->lastChangesetId() === $visibilityOther && $visibilitySite->row('modChunk', $visibilityChunk['id'])['description'] === 'Keep this change');
+
+$visibilitySite->options['modxmcp.disabled_groups'] = 'access';
+$visibilitySite->store('modUser', array('id' => 2, 'username' => 'Journal manager'));
+$visibilityManager = new HistoryService($visibilitySite, $visibilitySite->getObject('modUser', 2));
+$e = throws('journal visibility: disabled and denied access still hides the user diff from an admin token', ApiException::class, function () use ($call, $visibilityDenied, $visibilityPrivate) {
+    $call($visibilityDenied, 'history_diff', array('changeset_id' => $visibilityPrivate));
+});
+check('journal visibility: manager metadata remains available while its group is disabled',
+    $e && $e->errorCode === 'not_found'
+    && $visibilityManager->changesets(array('kind' => 'user'))['total'] === 2
+    && $visibilityManager->changeset($visibilityPrivate)['objects'][0]['name'] === 'Private profile fixture'
+    && $visibilityManager->changeset($visibilityOrder)['summary'] === 'Private order status fixture');
 
 // the context for a manager user
 $hContext = Context::forManager($hSite, $hSite->user, $hCore);

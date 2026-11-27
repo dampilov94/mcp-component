@@ -5,13 +5,11 @@ use ModxMCP\ApiException;
 use ModxMCP\Context;
 use ModxMCP\Journal\Authors;
 use ModxMCP\Journal\Subjects;
-use ModxMCP\Kind\ClientConfigSettingKind;
-use ModxMCP\Kind\RedirectKind;
+use ModxMCP\Journal\Visibility;
 use ModxMCP\Schema;
 
 final class HistoryAction extends Action {
     const RESTRICTED_SUMMARY = 'Changeset includes restricted entries.';
-    private const RESTRICTED_KINDS = array(ClientConfigSettingKind::NAME, RedirectKind::NAME);
     public function name() { return 'history'; }
 
     public function group() { return 'history'; }
@@ -49,21 +47,20 @@ final class HistoryAction extends Action {
         foreach (array('source', 'kind', 'since') as $key) {
             if (isset($args[$key])) { $filter[$key] = $args[$key]; }
         }
-        foreach (self::RESTRICTED_KINDS as $kind) {
-            if (!self::changeVisible($context, array('kind' => $kind))) { $filter['hidden_kinds'][] = $kind; }
-        }
+        $filter['hidden_kinds'] = Visibility::hiddenKinds($context);
         if (isset($args['key'])) { $filter['object_key'] = $args['key']; }
         elseif (isset($args['kind'], $args['id'])) { $filter['object_key'] = (string) $args['id']; }
         $changesets = $context->journal()->changesets($filter, isset($args['limit']) ? $args['limit'] : 20);
-        return array('changesets' => self::entries($context, $changesets));
+        return array('changesets' => self::entries($context, $changesets, $filter['hidden_kinds']));
     }
 
     /** Journal changesets in the shape this tool returns them (also used by the manager's history page). */
-    public static function entries(Context $context, array $changesets) {
+    public static function entries(Context $context, array $changesets, ?array $hiddenKinds = null) {
+        $hidden = array_fill_keys($hiddenKinds ?? Visibility::hiddenKinds($context), true);
         $byChangeset = array();
         $private = array();
         foreach ($context->journal()->changes(array_column($changesets, 'id')) as $change) {
-            if (!self::changeVisible($context, $change)) {
+            if (isset($hidden[$change['kind']])) {
                 $private[$change['changeset_id']] = true;
                 continue;
             }
@@ -92,12 +89,5 @@ final class HistoryAction extends Action {
               + ($changeset['undone_by'] !== null ? array('undone_by' => $changeset['undone_by']) : array());
         }
         return $out;
-    }
-
-    /** Private journal metadata shares its object's visibility. */
-    public static function changeVisible(Context $context, array $change) {
-        if (!in_array($change['kind'], self::RESTRICTED_KINDS, true)) { return true; }
-        $kind = $context->kinds->get($change['kind']);
-        return $context->kinds->blockReason($kind, $context) === null;
     }
 }
