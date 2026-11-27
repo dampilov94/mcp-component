@@ -306,6 +306,14 @@ After alpha3:
   in single and bulk operations, including previews.
 - Use the configured MODX service account without attempting to set its sudo flag.
   The account's existing permissions apply to native processors.
+- Fit bounded database and processor results to the Streamable HTTP response budget,
+  including JSON escaping and both text and structured output.
+- Preserve Unicode in inline MIGX dependency references and file byte windows, and
+  compare equivalent datetime values in update previews.
+- Localize MCP prompts and their argument descriptions in English and Russian, and
+  label disabled groups and the read limit in MODX settings.
+- Warn in the manager when the recorder plugin is missing, disabled or missing events.
+  Synchronize its event bindings once during package installation or upgrade.
 
 Stage 7 — manager:
 

@@ -178,7 +178,8 @@ gallery metadata and cover. Undo gallery edits separately from physical removal 
 
 ## Scenarios
 
-The site offers ready-made scenarios as MCP prompts. In Claude Code call them as commands
+The site offers ready-made scenarios as MCP prompts. The configured MODX manager language
+selects Russian or English, with English used for other languages. In Claude Code call them as commands
 `/mcp__modx__<name>`; other clients show them in their prompt menu. A token sees only the
 scenarios it can carry out.
 

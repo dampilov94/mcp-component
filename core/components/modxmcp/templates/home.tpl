@@ -62,6 +62,16 @@
 <div id="mcpo">
     <h2>modxMCP</h2>
     {if !$overview.enabled}<div class="o-banner" id="modxmcp-api-banner"><b>{$l.api_paused}.</b> {$l.api_paused_hint}.</div>{/if}
+    {if $overview.recorder.state != 'ready'}
+    <div class="o-banner" role="status">
+        {if $overview.recorder.state == 'missing'}{$l.recorder_missing|escape}
+        {elseif $overview.recorder.state == 'disabled'}{$l.recorder_disabled|escape}
+        {elseif $overview.recorder.state == 'incomplete'}{$l.recorder_incomplete|escape}
+        {else}{$l.recorder_unknown|escape}{/if}
+        {if $overview.recorder.missing_events}<br>{$l.recorder_missing_events|escape}
+        {foreach from=$overview.recorder.missing_events item=eventName name=recorderEvents}<code>{$eventName|escape}</code>{if !$smarty.foreach.recorderEvents.last}, {/if}{/foreach}{/if}
+    </div>
+    {/if}
     <p class="o-lead">{$l.intro}</p>
 
     <h3>{$l.heading_status}</h3>

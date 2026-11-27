@@ -26,11 +26,6 @@ final class QueryDbAction extends Action {
         'master_pos_wait', 'source_pos_wait', 'wait_for_executed_gtid_set', 'wait_until_sql_thread_after_gtids',
         'load_extension', 'readfile', 'writefile', 'pg_sleep',
     );
-    /** Tables with credentials or sessions (names without the prefix): refused for every token below admin. */
-    const CREDENTIAL_TABLES = array(
-        'user_settings', 'system_settings', 'context_settings', 'transport_providers', 'media_sources',
-        'clientconfig_setting', 'clientconfig_context_value', 'redirects',
-    );
     /**
      * Refused for every token: API token hashes, password hashes and live sessions. No tool
      * returns these, so neither may the escape hatch (users are read with the kind "user").
@@ -38,7 +33,6 @@ final class QueryDbAction extends Action {
     const SECRET_TABLES = array('modxmcp_tokens', 'users', 'user_attributes', 'session');
     /** Schemas that expose other accounts and other sessions' statements. */
     const SYSTEM_SCHEMAS_ALL = array('mysql', 'performance_schema', 'sys');
-    const SYSTEM_SCHEMAS_BELOW_ADMIN = array('information_schema');
 
     public function name() { return 'query_db'; }
     public function group() { return 'maintenance'; }
@@ -155,9 +149,8 @@ final class QueryDbAction extends Action {
      * read-only SELECT, and forbidden_scope for credential tables. Runs twice, with and without backslash escapes, and
      * refuses what either reading refuses (the server's SQL mode is not known here).
      * @param string $prefix table prefix, to recognise tables written with or without it
-     * @param bool $admin whether the token has the admin scope
      */
-    public static function guard($sql, $prefix, $admin) {
+    public static function guard($sql, $prefix) {
         if (strpos($sql, "\0") !== false || !mb_check_encoding($sql, 'UTF-8')) { throw new ApiException('validation_failed', 'The query must be valid UTF-8 text.'); }
         $result = null;
         foreach (array(true, false) as $backslash) {
@@ -191,7 +184,7 @@ final class QueryDbAction extends Action {
                     // A quoted name may hold a dotted path ("`db.table`"), so test its parts too.
                     $names = array($value);
                     if ($type !== 'word' && strpos($value, '.') !== false) { $names = array_merge($names, explode('.', $value)); }
-                    foreach ($names as $name) { self::checkName($name, $prefix, $admin); }
+                    foreach ($names as $name) { self::checkName($name, $prefix); }
                 }
             }
             if (!$topSelect) { throw new ApiException('validation_failed', 'Only a SELECT (or WITH ... SELECT) statement is allowed.'); }
@@ -201,7 +194,7 @@ final class QueryDbAction extends Action {
     }
 
     /** Credential tables and system schemas. */
-    private static function checkName($name, $prefix, $admin) {
+    private static function checkName($name, $prefix) {
         $prefixes = array_unique(array('', mb_strtolower($prefix, 'UTF-8'), 'modx_'));
         foreach (self::SECRET_TABLES as $table) {
             foreach ($prefixes as $p) {
@@ -209,13 +202,6 @@ final class QueryDbAction extends Action {
             }
         }
         if (in_array($name, self::SYSTEM_SCHEMAS_ALL, true)) { throw new ApiException('forbidden_scope', "The schema {$name} is not available to modx_query_db."); }
-        if ($admin) { return; }
-        if (in_array($name, self::SYSTEM_SCHEMAS_BELOW_ADMIN, true)) { throw new ApiException('forbidden_scope', "The schema {$name} needs the admin scope."); }
-        foreach (self::CREDENTIAL_TABLES as $table) {
-            foreach ($prefixes as $p) {
-                if ($name === $p . $table) { throw new ApiException('forbidden_scope', "The table {$p}{$table} holds credentials, sessions or settings that may be secret; querying it needs the admin scope."); }
-            }
-        }
     }
 
     private static function cell($value) {
@@ -297,12 +283,12 @@ final class QueryDbAction extends Action {
     }
 
     public function run(array $args, Context $context) {
+        if (!Scope::allows($context->token['scope'], Scope::ADMIN)) { throw new ApiException('forbidden_scope', 'Querying the database requires the admin scope.'); }
         $modx = $context->modx;
         $prefix = (string) $modx->getOption('table_prefix', null, '');
         if (!preg_match('/^[A-Za-z0-9_]*$/', $prefix)) { throw new ApiException('validation_failed', 'The table prefix of this site has unusual characters; modx_query_db cannot be used.'); }
         $sql = str_replace('{prefix}', $prefix, (string) $args['sql']);
-        $admin = Scope::allows($context->token['scope'], Scope::ADMIN);
-        $tokens = self::guard($sql, $prefix, $admin);
+        $tokens = self::guard($sql, $prefix);
         $params = isset($args['params']) ? array_values($args['params']) : array();
         $placeholders = count(array_filter($tokens, function ($token) { return $token[0] === 'sym' && $token[1] === '?'; }));
         if ($placeholders !== count($params)) {
@@ -378,8 +364,15 @@ final class QueryDbAction extends Action {
                 if ($buffered !== null) { try { $pdo->setAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, $buffered); } catch (\Throwable $e) { /* keep going */ } }
             }
         }
-        if ($truncated) { $context->warnings[] = 'The result was cut; narrow the query or raise limit (at most 1000).'; }
-        return array('columns' => $columns, 'rows' => $rows, 'returned' => count($rows), 'truncated' => $truncated,
+        $warning = 'The result was cut; narrow the query or raise limit (at most 1000).';
+        $result = array('columns' => $columns, 'rows' => $rows, 'returned' => count($rows), 'truncated' => $truncated,
             'time_ms' => (int) round((microtime(true) - $started) * 1000));
+        while ($result['rows'] && !$context->resultFits($result, $result['truncated'] ? array($warning) : array())) {
+            $result['rows'] = array_slice($result['rows'], 0, intdiv($result['returned'], 2));
+            $result['returned'] = count($result['rows']);
+            $result['truncated'] = true;
+        }
+        if ($result['truncated']) { $context->warnings[] = $warning; }
+        return $result;
     }
 }

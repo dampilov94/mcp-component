@@ -79,13 +79,26 @@ final class ReadFileAction extends Action {
         }
         $offset = isset($args['offset']) ? $args['offset'] : 0;
         $max = isset($args['max_bytes']) ? $args['max_bytes'] : 100000;
-        $slice = substr($bytes, $offset, $max);
-        if ($slice === false) { $slice = ''; }
-        // Never cut a multi-byte character in half.
-        $slice = function_exists('mb_strcut') ? mb_strcut($slice, 0, strlen($slice), 'UTF-8') : $slice;
+        $size = $state['size'];
+        $end = $offset;
+        if ($offset < $size) {
+            if (self::continuationByte($bytes[$offset])) {
+                throw new ApiException('validation_failed', 'offset starts inside a UTF-8 character. Use a preceding next_offset or the start of a character.');
+            }
+            $end = min($size, $offset + $max);
+            while ($end < $size && self::continuationByte($bytes[$end])) { --$end; }
+            if ($end === $offset) {
+                throw new ApiException('validation_failed', 'max_bytes cannot fit the next UTF-8 character. Use a larger byte limit.');
+            }
+        }
+        $slice = $end > $offset ? substr($bytes, $offset, $end - $offset) : '';
         $result['content'] = $slice;
-        $result['truncated'] = $offset + strlen($slice) < $state['size'];
-        if ($result['truncated']) { $result['next_offset'] = $offset + strlen($slice); }
+        $result['truncated'] = $end < $size;
+        if ($result['truncated']) { $result['next_offset'] = $end; }
         return $result;
+    }
+
+    private static function continuationByte($byte): bool {
+        return (ord($byte) & 0xc0) === 0x80;
     }
 }

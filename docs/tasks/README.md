@@ -115,6 +115,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 77 | [Protect service and sudo users during writes and undo](77-protected-user-writes.md) | `task/77-protected-user-writes` | merged |
 | 78 | [Protect drafts when deleting a resource subtree](78-draft-delete-cascade.md) | `task/78-draft-delete-cascade` | merged |
 | 79 | [Use the service user's stored MODX permissions](79-service-user-permissions.md) | `task/79-service-user-permissions` | merged |
+| 80 | [Finish the current component audit](80-component-audit-followups.md) | `task/80-component-audit-followups` | merged |
 
 ## Doing several briefs in a row
 
@@ -181,6 +182,10 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 80 is merged locally. On fordev, 23 component files from `bd818d3` were deployed
+  and verified by hash. Originals are in `.local/fordev-before-task80/`. Both transports
+  returned matching prompts. Fresh install, update from alpha3 and uninstall passed on
+  disposable MODX 2.8.8. PHP 7.4.33 passed 5700 PHP checks and 43 Node tests.
 - Task 79 is merged locally. fordev has the kernel and both setting lexicons from
   `674f8cf`, verified over FTPS. Originals are in `.local/fordev-before-task79/`.
   Protocol 2 and direct MCP HTTP answered with the existing service account. Account

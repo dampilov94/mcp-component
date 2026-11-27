@@ -306,8 +306,11 @@ final class Recorder {
         $plugin->set('description', self::PLUGIN_DESCRIPTION);
         if ($code !== '') { $plugin->set('plugincode', $code); }
         $plugin->save();
-        $id = (int) $plugin->get('id');
+        return array('created' => $created) + self::syncPluginEvents($modx, (int) $plugin->get('id'), $created);
+    }
 
+    /** Replace obsolete bindings after the plugin row itself has been saved. */
+    public static function syncPluginEvents(\modX $modx, int $id, bool $refresh = false): array {
         $wanted = self::pluginEvents();
         $have = array();
         $removed = array();
@@ -325,10 +328,10 @@ final class Recorder {
             $row->save();
             $added[] = $name;
         }
-        if ($created || $added || $removed) {
+        if ($refresh || $added || $removed) {
             $cache = $modx->getCacheManager();
             if ($cache) { $cache->refresh(); }
         }
-        return array('created' => $created, 'added' => $added, 'removed' => $removed);
+        return array('added' => $added, 'removed' => $removed);
     }
 }

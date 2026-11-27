@@ -163,9 +163,11 @@ final class HttpServer {
                 continue;
             }
             $possibleWrite = ($message['method'] ?? null) === 'tools/call';
-            $supplied = $message['params']['arguments']['_request_id'] ?? null;
             $reservedId = null;
             if ($possibleWrite) {
+                $params = $message['params'] ?? null;
+                $arguments = is_array($params) ? ($params['arguments'] ?? null) : null;
+                $supplied = is_array($arguments) ? ($arguments['_request_id'] ?? null) : null;
                 $reservedId = RequestStore::validId($supplied) ? $supplied : 'mcp_' . str_repeat('0', self::REQUEST_ID_BYTES * 2);
             }
             $reserved[$index] = strlen(self::encode(self::sizeError(self::responseId($message), $reservedId))) + ($batch ? 1 : 0);
@@ -180,12 +182,12 @@ final class HttpServer {
         foreach ($reserved as $index => $reservation) {
             $message = is_array($messages[$index]) ? $messages[$index] : array();
             $context = $this->kernel->newContext($token, $sessionId, null);
-            $outcome = $this->message($server, $header, $message, $shapes[$index], $context, !$batch);
             $available += $reservation;
+            $separator = $batch ? 1 : 0;
+            $outcome = $this->message($server, $header, $message, $shapes[$index], $context, !$batch, $available - $separator);
             if ($outcome === null) { continue; }
             if (!$batch) { $status = $outcome[1]; }
             $json = self::encode($outcome[0]);
-            $separator = $batch ? 1 : 0;
             if ($json === false || strlen($json) + $separator > $available) {
                 $json = self::encode(self::sizeError(self::responseId($message), $context->requestId, $json === false));
                 if (!$batch) { $status = 500; }
@@ -204,7 +206,7 @@ final class HttpServer {
     }
 
     /** @return array|null [response document, HTTP status], or null when the message needs no answer */
-    private function message(array $server, $header, array $message, $shape, Context $context, $single) {
+    private function message(array $server, $header, array $message, $shape, Context $context, $single, $available) {
         $id = array_key_exists('id', $message) ? $message['id'] : null;
         $validId = is_string($id) || is_int($id);
         if (!isset($message['jsonrpc']) || $message['jsonrpc'] !== '2.0') {
@@ -234,6 +236,14 @@ final class HttpServer {
             }
             $params = isset($message['params']) ? $message['params'] : array();
             $paramsObject = is_object($shape) && isset($shape->params) && is_object($shape->params) ? $shape->params : new \stdClass();
+            if ($method === 'tools/call') {
+                $context->setResultFitCheck(function ($value, $requestId, $warnings) use ($version, $modern, $id, $available) {
+                    $tool = $this->toolSuccess($value, $version, $requestId, $warnings);
+                    if ($modern) { $tool = ModernEra::decorate('tools/call', $tool); }
+                    $body = self::encode(array('jsonrpc' => '2.0', 'id' => $id, 'result' => $tool));
+                    return $body !== false && strlen($body) <= $available;
+                });
+            }
             $result = $this->call($method, $params, $paramsObject, $context, $version, $modern);
             if ($modern) { $result = ModernEra::decorate($method, (array) $result); }
             return array(array('jsonrpc' => '2.0', 'id' => $id, 'result' => $result), 200);
@@ -368,11 +378,15 @@ final class HttpServer {
             );
             return $this->withWarnings($failure, $envelope->meta->warnings ?? null);
         }
-        $result = array('content' => array(array('type' => 'text', 'text' => json_encode($envelope->result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))));
-        if (Catalog::structured($version)) { $result['structuredContent'] = $envelope->result; }
+        return $this->toolSuccess($envelope->result, $version, $requestId, $envelope->meta->warnings ?? null);
+    }
+
+    private function toolSuccess($value, $version, $requestId, $warnings) {
+        $result = array('content' => array(array('type' => 'text', 'text' => json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))));
+        if (Catalog::structured($version)) { $result['structuredContent'] = $value; }
         $result['isError'] = false;
         if ($requestId !== null) { $result['_meta'] = array('request_id' => $requestId); }
-        return $this->withWarnings($result, $envelope->meta->warnings ?? null);
+        return $this->withWarnings($result, $warnings);
     }
 
     private function withWarnings(array $result, $warnings) {

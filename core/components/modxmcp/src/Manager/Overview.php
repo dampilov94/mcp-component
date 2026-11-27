@@ -62,7 +62,25 @@ final class Overview {
             'recent'        => $recent,
             'counts_24h'    => $counts,
             'dangerous'     => $this->dangerous(),
+            'recorder'      => $this->recorder(),
         );
+    }
+
+    private function recorder(): array {
+        try {
+            $plugin = $this->modx->getObject('modPlugin', array('name' => Recorder::PLUGIN_NAME), false);
+            if (!$plugin) { return array('state' => 'missing', 'missing_events' => array()); }
+            $events = array();
+            foreach ($this->modx->getCollection('modPluginEvent', array('pluginid' => (int) $plugin->get('id'))) as $event) {
+                $events[] = (string) $event->get('event');
+            }
+            $missing = array_values(array_diff(Recorder::pluginEvents(), $events));
+            $state = $plugin->get('disabled') ? 'disabled' : ($missing ? 'incomplete' : 'ready');
+            return array('state' => $state, 'missing_events' => $missing);
+        } catch (\Throwable $e) {
+            $this->modx->log(\modX::LOG_LEVEL_ERROR, '[modxmcp] Overview, recorder: ' . $e->getMessage());
+            return array('state' => 'unknown', 'missing_events' => array());
+        }
     }
 
     /** @return array[] key, type (bool|text), exists, on (bool settings) or value (text) */

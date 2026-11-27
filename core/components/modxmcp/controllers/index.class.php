@@ -69,6 +69,7 @@ class ModxmcpIndexManagerController extends modExtraManagerController {
             'enabled' => (bool) $this->modx->getOption('modxmcp.enabled'), 'version' => \ModxMCP\Kernel::VERSION, 'endpoint' => '',
             'active_tokens' => 0, 'auto_static' => (bool) $this->modx->getOption('modxmcp.auto_static'),
             'recent' => array(), 'counts_24h' => array('mcp' => 0, 'manager' => 0, 'external' => 0), 'dangerous' => array(),
+            'recorder' => array('state' => 'unknown', 'missing_events' => array()),
         );
         $integrations = array();
         try {
@@ -133,6 +134,7 @@ class ModxmcpIndexManagerController extends modExtraManagerController {
             'integration_available', 'integration_files_missing', 'integration_not_installed',
             'danger_title', 'danger_intro',
             'api_pause', 'api_resume', 'api_paused', 'api_paused_hint', 'api_working',
+            'recorder_missing', 'recorder_disabled', 'recorder_incomplete', 'recorder_unknown', 'recorder_missing_events',
         );
         $l = array();
         foreach ($labelKeys as $k) {
