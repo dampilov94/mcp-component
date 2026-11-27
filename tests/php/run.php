@@ -7619,6 +7619,96 @@ $oSite->unlockResource($oB);
 $oEdit2 = $call($oCtx(), 'update', array('kind' => 'resource', 'id' => $oB, 'fields' => array('longtitle' => 'Ещё раз')));
 check('open: undo of an unlocked page has no conflict', $call($oCtx(), 'undo', array('changeset_id' => $oEdit2['changeset_id']))['conflicts'] === 0);
 
+// Simulate changes made outside the MCP locks on the first locked read of a given resource.
+$undoDir = realpath(sys_get_temp_dir()) . '/modxmcp-undo-check-' . bin2hex(random_bytes(6));
+mkdir($undoDir . '/core', 0700, true);
+mkdir($undoDir . '/media', 0700);
+$undoSeed = fakeSite($undoDir);
+$undoSite = new class($undoDir . '/objects.json') extends modX {
+    public $beforeLockedRead = null;
+    public $lockedReadId;
+
+    public function getObject($class, $criteria = null, $cacheFlag = true) {
+        if ($this->beforeLockedRead && Transaction::depth() > 0 && $class === 'modResource'
+            && (int) ($criteria['id'] ?? 0) === $this->lockedReadId) {
+            $beforeRead = $this->beforeLockedRead;
+            $this->beforeLockedRead = null;
+            $beforeRead();
+        }
+        return parent::getObject($class, $criteria, $cacheFlag);
+    }
+};
+$undoSite->pdo = $undoSeed->pdo;
+$undoSite->options = $undoSeed->options;
+$undoSite->store('modUser', array('id' => 601, 'username' => 'Late editor'));
+$undoSite->store('sources.modMediaSource', array('id' => 1, 'name' => 'Undo fixture', 'class_key' => 'sources.modFileMediaSource', 'basePath' => $undoDir . '/media/'));
+$undoContext = new Context($undoSite, $dev->token, $dev->corePath, function () { throw new RuntimeException('no store'); });
+$undoA = $call($undoContext, 'create', array('kind' => 'resource', 'fields' => array('pagetitle' => 'First page', 'longtitle' => 'Original A')))['id'];
+$undoB = $call($undoContext, 'create', array('kind' => 'resource', 'fields' => array('pagetitle' => 'Second page', 'longtitle' => 'Original B')))['id'];
+$undoPath = $undoDir . '/media/fixture.txt';
+file_put_contents($undoPath, 'Original file');
+$undoFile = new ModxMCP\Files\FileSubject(FileRoot::fromArgs($undoContext, array('source' => 1)), 'fixture.txt');
+list(, $undoInfo) = ModxMCP\Write\Writer::run($undoContext, 'fixture', function ($tx) use ($undoContext, $undoA, $undoB, $undoFile, $undoPath) {
+    $kind = $undoContext->kinds->get('resource');
+    $tx->touch($kind, $undoA);
+    ModxMCP\Kind\Objects::save($undoContext, $tx, $kind, $undoA, array('longtitle' => 'Changed A'), array());
+    $tx->touchSubject($undoFile);
+    Snapshot::writeFile($undoPath, 'Changed file');
+    $tx->touch($kind, $undoB);
+    ModxMCP\Kind\Objects::save($undoContext, $tx, $kind, $undoB, array('longtitle' => 'Changed B'), array());
+    return array('result' => array());
+});
+$undoBatch = $undoInfo['changeset_id'];
+$undoArgs = array('changeset_id' => $undoBatch, 'confirm' => true);
+$undoRestore = function (array $extra = array()) use ($call, $undoContext, $undoArgs) { return $call($undoContext, 'undo', $undoArgs + $extra); };
+$undoJournal = $undoContext->journal();
+$undoEvents = $undoSite->events;
+$undoEntries = $undoJournal->changesets(array(), 100);
+$undoSite->lockedReadId = $undoB; // undo visits B, file, A
+$undoSite->beforeLockedRead = function () use ($undoPath) { file_put_contents($undoPath, 'Outside file edit'); };
+$e = throws('undo preflight: late file edit refuses even with force', ApiException::class, function () use ($undoRestore) { $undoRestore(array('force' => true)); });
+check('undo preflight: file keeps its new content and B has no restore events', $e && $e->errorCode === 'undo_conflict'
+    && file_get_contents($undoPath) === 'Outside file edit' && $undoSite->row('modResource', $undoB)['longtitle'] === 'Changed B'
+    && $undoSite->events === $undoEvents && $undoJournal->changesets(array(), 100) === $undoEntries);
+file_put_contents($undoPath, 'Changed file');
+
+$undoStoredB = $undoSite->row('modResource', $undoB);
+$undoSite->beforeLockedRead = function () use ($undoSite, $undoStoredB) {
+    $undoSite->store('modResource', array('longtitle' => 'Outside resource edit') + $undoStoredB);
+};
+$e = throws('undo preflight: late resource change refuses even with force', ApiException::class, function () use ($undoRestore) { $undoRestore(array('force' => true)); });
+check('undo preflight: refuses without recording or restoring the outside edit', $e && $e->errorCode === 'undo_conflict'
+    && $undoSite->row('modResource', $undoB)['longtitle'] === 'Outside resource edit' && file_get_contents($undoPath) === 'Changed file'
+    && $undoSite->events === $undoEvents && $undoJournal->changesets(array(), 100) === $undoEntries);
+$undoSite->store('modResource', $undoStoredB);
+
+$undoSite->lockedReadId = $undoA;
+$undoSite->beforeLockedRead = function () use ($undoSite, $undoA, $undoStoredB) {
+    $undoSite->store('modResource', array('longtitle' => 'Later outside edit') + $undoStoredB);
+    $undoSite->lockResource($undoA, 601);
+};
+$e = throws('undo preflight: detects the late manager lock on the last subject', ApiException::class, $undoRestore);
+check('undo preflight: leaves the earlier outside edit and both resources untouched', $e && $e->errorCode === 'undo_conflict'
+    && strpos($e->getMessage(), 'Late editor') !== false && $undoSite->resourceLock($undoA) === 601
+    && $undoSite->row('modResource', $undoA)['longtitle'] === 'Changed A'
+    && $undoSite->row('modResource', $undoB)['longtitle'] === 'Later outside edit' && file_get_contents($undoPath) === 'Changed file'
+    && $undoSite->events === $undoEvents && $undoJournal->changesets(array(), 100) === $undoEntries && Transaction::depth() === 0);
+
+$undoSite->unlockResource($undoA);
+$undoSite->beforeLockedRead = function () use ($undoSite, $undoA) { $undoSite->lockResource($undoA, 601); };
+$undoResult = $undoRestore(array('force' => true));
+$undoLatest = $undoJournal->changesets(array(), 2);
+$undoOverwrite = $undoJournal->changes(array($undoLatest[1]['id']))[0];
+$undoRedo = $undoJournal->changes(array($undoResult['changeset_id']))[0];
+check('undo preflight: forced retry warns once for the fresh owner and preserves the overwritten state', $undoResult['performed']
+    && count($undoContext->warnings) === 1 && strpos($undoContext->warnings[0], 'Late editor') !== false
+    && $undoSite->row('modResource', $undoB)['longtitle'] === 'Original B' && $undoSite->row('modResource', $undoA)['longtitle'] === 'Original A'
+    && file_get_contents($undoPath) === 'Original file' && $undoLatest[1]['source'] === 'external' && $undoOverwrite['object_key'] === (string) $undoB
+    && $undoRedo['before_revision'] === $undoOverwrite['after_revision'] && Transaction::depth() === 0);
+$undoSite->unlockResource($undoA);
+$call($undoContext, 'undo', array('changeset_id' => $undoResult['changeset_id'], 'confirm' => true));
+check('undo preflight: undo of the forced retry brings back the outside edit', $undoSite->row('modResource', $undoB)['longtitle'] === 'Later outside edit');
+
 // the force argument: on the write tools that can meet an open page, with the old meaning on undo, and not on file tools
 $oForceTools = array();
 foreach (array('update', 'edit_code', 'delete', 'replace', 'bulk_resources', 'invoke', 'undo', 'write_file') as $oTool) {

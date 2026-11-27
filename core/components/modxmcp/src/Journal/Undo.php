@@ -19,7 +19,7 @@ final class Undo {
     /**
      * @param array $changesets journal changesets (any order) with their changes loaded
      * @return array ['items' => [...], 'conflicts' => int]; each item has subject (Subject), key,
-     *               label, action (restore|recreate|remove), target (state|null), extra, conflict, open (who has it open in the manager, or null)
+     *               label, action (restore|recreate|remove), target (state|null), extra, conflict, open and current_revision
      */
     public static function plan(Context $context, array $changesets) {
         Visibility::assertUndoable($context, $changesets);
@@ -72,9 +72,7 @@ final class Undo {
                     : 'changed outside the journal since this change';
             }
             // A person with the object open would overwrite the restored state on their next save.
-            $open = null;
-            if ($subject instanceof GallerySubject) { $open = $subject->openInManager(); }
-            elseif ($subject instanceof ObjectSubject && $current !== null) { $open = $subject->kind()->openInManager($context->modx, $key); }
+            $open = self::openInManager($context, $subject, $currentState);
             if ($open) {
                 $reason = 'open in the manager by ' . $open['username'];
                 $conflict = $conflict === null ? $reason : $conflict . '; ' . $reason;
@@ -90,14 +88,7 @@ final class Undo {
                 $target = json_decode($json, true);
             }
             // A kind may refuse to have an object put back or taken away; say so before anything is touched.
-            if ($subject instanceof ObjectSubject) {
-                self::assertTransition($context, $subject, $currentState, $target, $ids);
-                foreach (array($target, $currentState) as $state) {
-                    if ($state !== null) { $subject->kind()->assertRestorable($state); }
-                }
-                $subject->kind()->assertUndoable($context->modx, $key, $target);
-            }
-            if ($subject instanceof GallerySubject) { $subject->assertRestorable($target); }
+            self::assertRestorable($context, $subject, $currentState, $target, $ids);
             $extra = array();
             if ($oldest['extra_blob'] !== null) {
                 $json = $blobs->get($oldest['extra_blob']);
@@ -112,6 +103,25 @@ final class Undo {
         }
         self::assertGalleryBatch($context, $items);
         return array('items' => $items, 'conflicts' => $conflicts);
+    }
+
+    public static function openInManager(Context $context, Subject $subject, $current) {
+        if ($subject instanceof GallerySubject) { return $subject->openInManager(); }
+        if ($subject instanceof ObjectSubject && $current !== null) {
+            return $subject->kind()->openInManager($context->modx, $subject->key());
+        }
+        return null;
+    }
+
+    public static function assertRestorable(Context $context, Subject $subject, $current, $target, array $changesetIds) {
+        if ($subject instanceof ObjectSubject) {
+            self::assertTransition($context, $subject, $current, $target, $changesetIds);
+            foreach (array($target, $current) as $state) {
+                if ($state !== null) { $subject->kind()->assertRestorable($state); }
+            }
+            $subject->kind()->assertUndoable($context->modx, $subject->key(), $target);
+        }
+        if ($subject instanceof GallerySubject) { $subject->assertRestorable($target); }
     }
 
     /** Only explicit undo enforces this invariant. Writer rollback restores the exact captured state. */
@@ -131,7 +141,7 @@ final class Undo {
     }
 
     /** Keep gallery restoration separate from any removal of the restored product or its data. */
-    private static function assertGalleryBatch(Context $context, array $items) {
+    public static function assertGalleryBatch(Context $context, array $items) {
         $galleries = array();
         foreach ($items as $item) {
             if ($item['subject'] instanceof GallerySubject) { $galleries[$item['key']] = true; }

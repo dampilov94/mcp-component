@@ -19,6 +19,7 @@ final class Transaction {
     private $context;
     private $tool;
     private $preview;
+    private $preflighting = false;
     private $deferCache = false;
     private $cacheContexts = array();
     private $fullCacheRefresh = false;
@@ -46,6 +47,22 @@ final class Transaction {
     /** Take a lock that is not tied to an object (e.g. the package workspace), released with the transaction. */
     public function lock($key) {
         $this->lock->acquire($key);
+    }
+
+    /** Collect locked snapshots and check them before activating write recovery and journaling. */
+    public function preflight(callable $check) {
+        if ($this->preview || $this->preflighting || $this->touched) {
+            throw new \LogicException('Write preflight must run before touching any subject.');
+        }
+        $this->preflighting = true;
+        $result = $check($this);
+        foreach ($this->touched as $id => $entry) {
+            $this->recordOutsideChange($entry['subject'], $entry['before']);
+            $this->touched[$id]['lock_before'] = $this->lockOwner($entry['subject']);
+        }
+        // If a check throws, keep recovery disabled: nothing has been restored yet.
+        $this->preflighting = false;
+        return $result;
     }
 
     /** Batch operations defer only the cache work of supported native processors. */
@@ -110,7 +127,7 @@ final class Transaction {
                 throw new ApiException('validation_failed', 'The original state exceeds the configured history blob limit.');
             }
             $entry = array('subject' => $subject, 'extra' => array(), 'before' => $before);
-            if (!$this->preview) {
+            if (!$this->preview && !$this->preflighting) {
                 $this->recordOutsideChange($subject, $before);
                 $entry['lock_before'] = $this->lockOwner($subject);
             }
@@ -316,7 +333,7 @@ final class Transaction {
 
     /** Put every touched object back into the state it had when it was touched. */
     public function rollback() {
-        if ($this->preview) { return; }
+        if ($this->preview || $this->preflighting) { return; }
         foreach (array_reverse($this->touched) as $entry) {
             $subject = $entry['subject'];
             try {
@@ -338,7 +355,7 @@ final class Transaction {
     }
 
     public function release() {
-        if (!$this->released && !$this->preview) { $this->releaseLeftLocks(); }
+        if (!$this->released && !$this->preview && !$this->preflighting) { $this->releaseLeftLocks(); }
         $this->lock->releaseAll();
         if (!$this->released) {
             $this->released = true;
