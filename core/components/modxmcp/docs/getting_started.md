@@ -403,3 +403,5 @@ deliberately incomplete code and should not be used to get past an error on a li
 If an object was changed after the changeset you are undoing, the plan marks it as a
 conflict and the undo stops. Look at the later change before deciding; `force: true`
 undoes over it and journals the overwritten state, so that is reversible too.
+On confirmation, undo locks and rechecks the entire selection before restoring anything.
+If a revision changes during confirmation, build a fresh plan and retry.

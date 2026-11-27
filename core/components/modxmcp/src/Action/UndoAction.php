@@ -4,6 +4,7 @@ namespace ModxMCP\Action;
 use ModxMCP\ApiException;
 use ModxMCP\Context;
 use ModxMCP\Draft\DraftStore;
+use ModxMCP\Files\FileSubject;
 use ModxMCP\Journal\Snapshot;
 use ModxMCP\Integration\GallerySubject;
 use ModxMCP\Integration\Redirector;
@@ -110,18 +111,39 @@ final class UndoAction extends WriteAction {
             if ($item['subject']->kindName() === RedirectKind::NAME) { $hasRedirect = true; break; }
         }
         $mutate = function ($tx) use ($context, $plan, $ids, $args, $hasRedirect) {
-            if ($hasRedirect) { $tx->lock('redirector:rules'); $tx->requireReversible(); }
+            $warnings = $tx->preflight(function ($tx) use ($context, $plan, $ids, $args, $hasRedirect) {
+                if ($hasRedirect) { $tx->lock('redirector:rules'); $tx->requireReversible(); }
+                $before = array();
+                foreach ($plan['items'] as $index => $item) {
+                    $before[$index] = $tx->touchSubject($item['subject']);
+                }
+                $warnings = array();
+                foreach ($plan['items'] as $index => $item) {
+                    $subject = $item['subject'];
+                    $kind = $subject->kindName();
+                    $key = $subject->key();
+                    if (Snapshot::revision($before[$index]) !== $item['current_revision']) {
+                        throw new ApiException('undo_conflict', "{$kind} {$key} changed while preparing undo. Review the new state and retry.");
+                    }
+                    $open = Undo::openInManager($context, $subject, $before[$index]);
+                    if ($open) {
+                        // A gallery and its product share one manager lock.
+                        $lockKind = $subject instanceof GallerySubject ? 'resource' : $kind;
+                        $message = "{$lockKind} {$key} is open in the manager by {$open['username']}";
+                        if (empty($args['force'])) {
+                            throw new ApiException('undo_conflict', $message . '. Nothing was undone.');
+                        }
+                        $warnings[$lockKind . ':' . $key] = $message . '; undone anyway because force is set.';
+                    }
+                    if ($subject instanceof FileSubject) { $subject->root()->assertWritable($context, $subject->relative()); }
+                    Undo::assertRestorable($context, $subject, $before[$index], $item['target'], $ids);
+                }
+                Undo::assertGalleryBatch($context, $plan['items']);
+                return array_values($warnings);
+            });
+            $context->warnings = array_merge($context->warnings, $warnings);
             Snapshot::takeNotes();
             foreach ($plan['items'] as $item) {
-                if ($item['open']) { $context->warnings[] = "{$item['subject']->kindName()} {$item['key']} is open in the manager by {$item['open']['username']}; undone anyway because force is set."; }
-                $before = $tx->touchSubject($item['subject']);
-                Undo::assertTransition($context, $item['subject'], $before, $item['target'], $ids);
-                if ($item['subject'] instanceof GallerySubject) {
-                    if (Snapshot::revision($before) !== $item['current_revision']) {
-                        throw new ApiException('undo_conflict', 'The gallery changed while preparing undo. Review the new state and retry.');
-                    }
-                    $item['subject']->assertNotOpen($args);
-                }
                 $item['subject']->restore($item['target'], $item['extra']);
                 foreach (Snapshot::takeNotes() as $note) { $context->warnings[] = $note; }
             }
