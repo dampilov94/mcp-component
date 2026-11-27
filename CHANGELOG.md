@@ -318,6 +318,8 @@ After alpha3:
   order-status changes. Keep journal metadata available in manager history.
 - Lock and recheck all subjects before undo restores any of them. Ask for a fresh plan
   when a subject changes during confirmation, including when `force` is set.
+- Reserve the packaged modxMCP recorder plugin's name and protect its code, metadata and
+  event bindings from the API's element operations and explicit undo.
 
 Stage 7 — manager:
 

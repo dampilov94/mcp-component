@@ -118,6 +118,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 80 | [Finish the current component audit](80-component-audit-followups.md) | `task/80-component-audit-followups` | merged |
 | 81 | [Enforce kind visibility in the journal](81-history-kind-visibility.md) | `task/81-history-kind-visibility` | merged |
 | 82 | [Recheck the entire undo under its write locks](82-undo-locked-preflight.md) | `task/82-undo-locked-preflight` | merged |
+| 83 | [Protect the packaged recorder plugin from API changes](83-protect-recorder-plugin.md) | `task/83-protect-recorder-plugin` | merged |
 
 ## Doing several briefs in a row
 
@@ -184,6 +185,11 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 83 is merged locally. fordev has the 14 runtime files from `8793930` and the
+  updated guide, verified over FTPS. Originals are in `.local/fordev-before-task83/`.
+  Recorder reads and update preview refusal passed on fordev, along with creation,
+  editing and session undo for a temporary disabled plugin. PHP 7.4.33 passed 5801
+  PHP checks and 43 Node tests.
 - Task 82 is merged locally. fordev has the three runtime files from `8220784` and
   the updated guide, verified over FTPS. Originals are in `.local/fordev-before-task82/`.
   A two-chunk replace, undo and session cleanup passed on fordev. PHP 7.4.33 passed

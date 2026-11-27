@@ -40,3 +40,11 @@ Branch `task/83-protect-recorder-plugin` from local `main` at `fe633a0`. See sec
   On the stand, verify API reads and ordinary plugin writes without changing the recorder.
 - `npm run check` and `npm test` passed on PHP 7.4.33 in WSL, with 5801 PHP checks and
   43 Node tests. The test runner timeout was extended only in the disposable copy.
+
+## Review
+
+The 14 runtime files from `8793930` and the updated guide were deployed and verified
+over FTPS on fordev. The originals are in `.local/fordev-before-task83/`. The recorder
+remained readable, its update preview was refused and its revision stayed the same.
+A temporary disabled plugin was created, updated and removed through session undo.
+Other guarded paths were exercised offline.
