@@ -117,6 +117,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 79 | [Use the service user's stored MODX permissions](79-service-user-permissions.md) | `task/79-service-user-permissions` | merged |
 | 80 | [Finish the current component audit](80-component-audit-followups.md) | `task/80-component-audit-followups` | merged |
 | 81 | [Enforce kind visibility in the journal](81-history-kind-visibility.md) | `task/81-history-kind-visibility` | merged |
+| 82 | [Recheck the entire undo under its write locks](82-undo-locked-preflight.md) | `task/82-undo-locked-preflight` | merged |
 
 ## Doing several briefs in a row
 
@@ -183,6 +184,10 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 82 is merged locally. fordev has the three runtime files from `8220784` and
+  the updated guide, verified over FTPS. Originals are in `.local/fordev-before-task82/`.
+  A two-chunk replace, undo and session cleanup passed on fordev. PHP 7.4.33 passed
+  5729 PHP checks and 43 Node tests, with the race fixtures offline.
 - Task 81 is merged locally. fordev has the five runtime files from `0fd4e44` and the
   updated guide, verified by hash. Originals are in `.local/fordev-before-task81/`.
   Both transports returned matching resource history details. Restricted records were

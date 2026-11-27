@@ -316,6 +316,8 @@ After alpha3:
   Synchronize its event bindings once during package installation or upgrade.
 - Apply token visibility to journal metadata, including mixed changesets and recorded
   order-status changes. Keep journal metadata available in manager history.
+- Lock and recheck all subjects before undo restores any of them. Ask for a fresh plan
+  when a subject changes during confirmation, including when `force` is set.
 
 Stage 7 — manager:
 

@@ -37,3 +37,10 @@ Based on `main` at `fc0fbcc`.
 - `npm run check` and `npm test` passed in the isolated WSL checkout on PHP 7.4.33
   with 5729 PHP checks and 43 Node tests. The runner used a longer subprocess timeout
   in its temporary copy.
+
+## Review
+
+The three runtime files from `8220784` and the updated guide were deployed and verified
+over FTPS on fordev. Originals are in `.local/fordev-before-task82/`. A single replace
+changeset updated two temporary chunks. Undo restored both contents, and session undo
+cleaned up the fixtures. Race and manager lock cases were exercised offline.
