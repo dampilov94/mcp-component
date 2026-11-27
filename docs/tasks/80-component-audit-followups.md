@@ -32,3 +32,29 @@ See the protocol, write preview, dependency graph and manager sections of `docs/
   upgrade semantics and package uninstall ownership. Verify before changing the installer.
 
 Keep unrelated feature proposals out of this task. Run npm check and test on PHP 7.4.
+
+## Report
+
+- `query_db` and `run_processor` check their output against the remaining HTTP response
+  space, with both representations, escaping, warnings and the response ID included.
+  The final transport size guard and previously stored replay results remain authoritative.
+- The graph uses the shared MIGX parser. File byte windows stay on UTF-8 boundaries and
+  reject a limit that cannot fit the next character. Update previews compare datetimes in
+  API form. The SQL tool retains its admin gate and unconditional restrictions.
+- Both transports use the configured MODX manager language for prompt text and metadata,
+  with `cultureKey` used when no manager language is configured and English as fallback.
+- The manager warns about the plugin and its required events. The plugin vehicle owns its
+  row, and the vehicle resolver synchronizes the event bindings after the row is saved.
+
+## Review
+
+`npm run check` and `npm test` passed on PHP 7.4.33 with 5700 PHP checks and 43 Node tests.
+The temporary transport passed fresh installation and uninstall, plus an update from
+alpha3 on disposable MODX 2.8.8 with MariaDB. The update preserved the plugin ID,
+restored its code and synchronized the exact event set. The stock MODX Smarty rendered
+all overview warning states in a local fixture.
+
+Deployed and verified the 23 component files from `bd818d3` on fordev. The originals are
+in `.local/fordev-before-task80/`. The stand returned matching prompt titles, arguments and
+messages over protocol 2 and direct MCP HTTP. Response budget cases used the local HTTP
+harness. The installer itself was checked on the disposable site.

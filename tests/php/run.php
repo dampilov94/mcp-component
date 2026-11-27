@@ -10080,13 +10080,15 @@ $e = throws('prompts: a required tool is unavailable', ApiException::class, func
 check('prompts: missing tool is unavailable with the reason and the tool', $e && $e->errorCode === 'unavailable' && $e->details === array('reason' => 'tool_unavailable', 'tool' => 'modx_invoke'));
 $pChange = $pText($pRun($context('content'), 'change_page', array('page' => '5', 'change' => 'x')));
 check('prompts: change_page names the draft operations', strpos($pChange, 'create_draft') !== false && strpos($pChange, 'apply_draft') !== false && strpos($pChange, '`modx_edit_code`') !== false);
-check('prompts: texts are Russian and every tool they name exists', (function () use ($pRegistry, $pArgs, $context, $pRun, $pText) {
+check('prompts: both languages use valid tool names', (function () use ($pArgs, $context, $pRussian, $pRun, $pText) {
     $known = array_column(Manifest::tools($context('admin')), 'name');
-    foreach ($pArgs as $pName => $pGiven) {
-        $text = $pText($pRun($context('admin'), $pName, $pGiven));
-        if (!preg_match('/[а-яё]{4}/u', $text)) { return false; }
-        preg_match_all('/`(modx_[a-z_]+)/', $text, $found);
-        foreach ($found[1] as $tool) { if (!in_array($tool, $known, true)) { return false; } }
+    foreach (array($context('admin'), $pRussian('admin')) as $language => $siteContext) {
+        foreach ($pArgs as $pName => $pGiven) {
+            $text = $pText($pRun($siteContext, $pName, array_fill_keys(array_keys($pGiven), 'fixture')));
+            if ((bool) preg_match('/[а-яё]{4}/u', $text) !== (bool) $language) { return false; }
+            preg_match_all('/`(modx_[a-z_]+)/', $text, $found);
+            foreach ($found[1] as $tool) { if (!in_array($tool, $known, true)) { return false; } }
+        }
     }
     return true;
 })());
