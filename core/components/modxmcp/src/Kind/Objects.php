@@ -333,6 +333,10 @@ final class Objects {
         $creating = $id === null;
         $object = $creating ? null : $kind->findByKey($modx, $id);
         if ($object && $kind instanceof ResourceKind) { $kind->assertUpdatable($modx, $object, $columns); }
+        if ($object && $kind instanceof UserKind) {
+            $kind->assertObjectWritable($modx, $object, 'update');
+            $kind->assertUpdatable($modx, $object, $columns);
+        }
         self::assertStaticWrite($context, $kind, $object, $columns);
         foreach ($kind->alsoAffected($modx, $id, $columns, $id === null ? 'create' : 'update') as $other) {
             $tx->touch($kind, $other);

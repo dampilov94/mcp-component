@@ -3439,6 +3439,8 @@ foreach (array(
     array('update', array('kind' => 'user', 'id' => 700, 'fields' => array('username' => 'другое-имя'))),
     array('update', array('kind' => 'user', 'id' => 700, 'fields' => array('active' => false))),
     array('update', array('kind' => 'user', 'id' => 700, 'fields' => array('blocked' => true))),
+    array('update', array('kind' => 'user', 'id' => 700, 'fields' => array('blockedafter' => '2035-04-01 12:00:00'))),
+    array('update', array('kind' => 'user', 'id' => 700, 'fields' => array('blockeduntil' => '2035-04-01 12:00:00'), 'dry_run' => true)),
     array('update', array('kind' => 'user', 'id' => 700, 'fields' => array('password' => $secretPw2))),
     array('update', array('kind' => 'user', 'id' => 700, 'fields' => array('password' => $secretPw2), 'dry_run' => true)),
 ) as $sudoCase) {
@@ -3448,10 +3450,25 @@ foreach (array(
     check("user: sudo user {$sudoCase[0]} " . json_encode(array_diff_key($sudoCase[1], array('kind' => 1, 'id' => 1)), JSON_UNESCAPED_UNICODE) . ' is refused',
         $e && $e->errorCode === 'validation_failed' && !$leaks($e->getMessage()) && $uAdmin->journal()->lastChangesetId() === $lastUser && $before700 === array($userRow(700), $profileRow(700)));
 }
-$same = $call($uAdmin, 'update', array('kind' => 'user', 'id' => 700, 'fields' => array('active' => true, 'blocked' => false, 'username' => 'суперпользователь', 'fullname' => 'Суперпользователь')));
+$same = $call($uAdmin, 'update', array('kind' => 'user', 'id' => 700, 'fields' => array('active' => true, 'blocked' => false, 'blockedafter' => '', 'blockeduntil' => '',
+    'username' => 'суперпользователь', 'fullname' => 'Суперпользователь')));
 check('user: the same login values on a sudo user are no change, contact data may change', $same['changed'] === array('fullname') && $userRow(700)['sudo'] === '1');
 $undoSuper = $call($uAdmin, 'undo', array('changeset_id' => $same['changeset_id'], 'confirm' => true));
 check('user: a sudo user\'s contact change can be undone', $undoSuper['performed'] && $profileRow(700)['fullname'] === '');
+$sudoDate = '2035-04-01 12:00:00';
+$sudoTimestamp = strtotime($sudoDate);
+$sudoProfileBefore = $profileRow(700);
+$uSite->store('modUserProfile', array('blockeduntil' => $sudoTimestamp) + $sudoProfileBefore);
+$e = throws('user: a sudo schedule cannot be cleared', ApiException::class, function () use ($call, $uAdmin) {
+    $call($uAdmin, 'update', array('kind' => 'user', 'id' => 700, 'fields' => array('blockeduntil' => '')));
+});
+check('user: clearing a sudo schedule returns validation_failed', $e && $e->errorCode === 'validation_failed');
+$sudoContact = $call($uAdmin, 'update', array('kind' => 'user', 'id' => 700, 'fields' => array('blockeduntil' => $sudoDate, 'comment' => 'Contact note')));
+check('user: sending an unchanged sudo date preserves its stored timestamp',
+    $sudoContact['changed'] === array('comment') && $profileRow(700)['blockeduntil'] === (string) $sudoTimestamp);
+$call($uAdmin, 'undo', array('changeset_id' => $sudoContact['changeset_id'], 'confirm' => true));
+check('user: undo of the sudo contact note preserves its schedule', $profileRow(700)['blockeduntil'] === (string) $sudoTimestamp
+    && $profileRow(700)['comment'] === $sudoProfileBefore['comment']);
 // MODX refuses to delete oneself
 $uSite->user = $uSite->getObject('modUser', 710);
 $e = throws('user: deleting oneself', ApiException::class, function () use ($call, $uAdmin) { $call($uAdmin, 'delete', array('kind' => 'user', 'id' => 710)); });
@@ -3464,6 +3481,71 @@ check('user: MODX refusal to delete the last administrator passes through', $e &
 $uSite->removeCollection('modUserGroupMember', array('id' => 91));
 
 // side doors: undo of a change to a protected user, and unknown fields
+$sudoKind = $uAdmin->kinds->get('user');
+$sudoState = Snapshot::capture($uSite, $sudoKind, 700);
+$sudoUndoFixture = static function ($id, $target, $current) use ($uAdmin) {
+    $revision = static function ($state) use ($uAdmin) { return $state === null ? null : $uAdmin->blobs()->put(Snapshot::encode($state)); };
+    return $uAdmin->journal()->commit(array('source' => 'manager', 'user_id' => 700, 'tool' => 'fixture'), array(array(
+        'kind' => 'user', 'object_key' => $id, 'label' => 'Fixture user',
+        'op' => $target === null ? 'create' : ($current === null ? 'delete' : 'update'),
+        'before_revision' => $revision($target), 'after_revision' => $revision($current), 'reversible' => true,
+    )));
+};
+$sudoAccountTargets = array('remove account' => null);
+foreach (array('sudo' => '0', 'username' => 'Earlier username', 'active' => '0', 'remote_key' => 'fixture-auth-value') as $field => $value) {
+    $target = $sudoState;
+    $target['fields'][$field] = $value;
+    $sudoAccountTargets[$field] = $target;
+}
+foreach (array('blocked' => '1', 'blockedafter' => (string) $sudoTimestamp, 'blockeduntil' => '0') as $field => $value) {
+    $target = $sudoState;
+    $target['relations']['profile'][0][$field] = $value;
+    $sudoAccountTargets[$field] = $target;
+}
+$target = $sudoState;
+$target['relations']['profile'] = array();
+$sudoAccountTargets['remove profile'] = $target;
+$uUndoRefuse = static function ($label, $id) use ($call, $uAdmin) {
+    foreach (array(array(), array('confirm' => true, 'force' => true)) as $flags) {
+        $e = throws("user undo: {$label}", ApiException::class, function () use ($call, $uAdmin, $id, $flags) {
+            $call($uAdmin, 'undo', array('changeset_id' => $id) + $flags);
+        });
+        check('user undo: protected target fails as not_reversible', $e && $e->errorCode === 'not_reversible');
+    }
+};
+foreach ($sudoAccountTargets as $label => $target) { $uUndoRefuse($label, $sudoUndoFixture(700, $target, $sudoState)); }
+check('user undo: rejected plans and forced requests leave the sudo account intact', Snapshot::capture($uSite, $sudoKind, 700) === $sudoState);
+$sudoAbsent = $sudoState;
+$sudoAbsent['key'] = '770';
+$sudoAbsent['fields']['id'] = '770';
+$sudoAbsent['relations']['profile'][0]['internalKey'] = '770';
+$uUndoRefuse('recreate sudo account', $sudoUndoFixture(770, $sudoAbsent, null));
+check('user undo: a refused recreation leaves the user absent', $userRow(770) === null);
+$ordinaryState = Snapshot::capture($uSite, $sudoKind, $ivanId);
+$target = $ordinaryState;
+$target['fields']['sudo'] = '1';
+$uUndoRefuse('target snapshot is sudo', $sudoUndoFixture($ivanId, $target, $ordinaryState));
+
+$target = $sudoState;
+$target['relations']['profile'][0]['comment'] = 'Earlier contact note';
+$serviceUndo = $sudoUndoFixture(700, $target, $sudoState);
+$uSite->options['modxmcp.service_user_id'] = 700;
+$uUndoRefuse('configured service account contact change', $serviceUndo);
+$userHistory = new \ModxMCP\Manager\HistoryService($uSite, $uSite->getObject('modUser', 700));
+$e = throws('user undo: manager history also protects the configured account', ApiException::class, function () use ($userHistory, $serviceUndo) {
+    $userHistory->undo(array('changeset_id' => $serviceUndo), true, true);
+});
+check('user undo: manager force makes no change', $e && $e->errorCode === 'not_reversible' && Snapshot::capture($uSite, $sudoKind, 700) === $sudoState);
+$uSite->options['modxmcp.service_user_id'] = 1;
+
+throws('user rollback: restore a captured sudo state after a failed internal change', RuntimeException::class, function () use ($uAdmin, $uSite, $sudoKind, $userRow) {
+    \ModxMCP\Write\Writer::run($uAdmin, 'fixture_rollback', function ($tx) use ($uSite, $sudoKind, $userRow) {
+        $tx->touch($sudoKind, 700);
+        $uSite->store('modUser', array('active' => 0) + $userRow(700));
+        throw new RuntimeException('Fixture write failed.');
+    });
+});
+check('user rollback: the captured sudo state is restored exactly', Snapshot::capture($uSite, $sudoKind, 700) === $sudoState);
 $e = throws('user: unknown field', ApiException::class, function () use ($call, $uAdmin, $ivanId) { $call($uAdmin, 'update', array('kind' => 'user', 'id' => $ivanId, 'fields' => array('cachepwd' => 'x'))); });
 check('user: hash columns other than password are unknown fields', $e && $e->errorCode === 'validation_failed');
 
