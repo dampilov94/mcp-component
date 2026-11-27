@@ -6,6 +6,8 @@ use ModxMCP\Context;
 use ModxMCP\Code\Usages;
 use ModxMCP\Journal\Snapshot;
 use ModxMCP\Kind\Objects;
+use ModxMCP\Kind\PluginKind;
+use ModxMCP\Kind\PropertySetKind;
 use ModxMCP\Kind\ResourceKind;
 use ModxMCP\Kind\StaticFiles;
 use ModxMCP\Schema;
@@ -43,6 +45,9 @@ final class DeleteAction extends WriteAction {
         list($result, $info) = Writer::run($context, $this->name(), function ($tx) use ($context, $kind, $id, $label, $args, $dry) {
             $before = $tx->touch($kind, $id);
             if ($before === null) { throw new ApiException('not_found', "No {$kind->name()} with " . Objects::keyText($kind, $id) . '.'); }
+            if ($kind instanceof PluginKind || $kind instanceof PropertySetKind) {
+                $kind->assertObjectWritable($context->modx, Objects::resolveKey($context, $kind, $id), 'delete');
+            }
             Objects::assertRevision($context, $kind, $id, $before, $args);
             if (!$dry) { Objects::assertNotOpen($context, $kind, $id, $args); }
             $tx->keepDeleteExtra($kind, $id);

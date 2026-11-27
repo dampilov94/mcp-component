@@ -23,6 +23,7 @@ final class StaticFiles {
 
     public static function makeStatic(Context $context, Transaction $tx, Kind $kind, $id): array {
         $object = Objects::resolveKey($context, $kind, $id);
+        if ($kind instanceof PluginKind) { $kind->assertObjectWritable($context->modx, $object, 'make_static'); }
         if ($object->get('static')) { return array('status' => 'already_static', 'static_file' => (string) $object->get('static_file')); }
         $map = array('chunk' => array('chunks', 'tpl'), 'snippet' => array('snippets', 'php'),
             'template' => array('templates', 'tpl'), 'plugin' => array('plugins', 'php'));

@@ -49,6 +49,33 @@ final class PropertySetKind extends Kind {
 
     public function relationBlockReason(Context $context, $name) { return null; }
 
+    public function assertRecorderLinks(Context $context, $id, array $relations) {
+        if (array_key_exists('elements', $relations)) {
+            $elements = PropertySets::checkElements($context->modx, $relations['elements'], $context);
+            PropertySets::assertElementChangesWritable($context->modx, $id, $elements);
+        }
+    }
+
+    public function prepareUpdate(Context $context, array $state, array $columns, array $relations) {
+        $this->assertRecorderLinks($context, (int) $state['id'], $relations);
+        return parent::prepareUpdate($context, $state, $columns, $relations);
+    }
+
+    public function assertObjectWritable(\modX $modx, $object, $op) {
+        if ($op === 'delete') { PropertySets::assertElementChangesWritable($modx, $this->keyOf($object), array()); }
+    }
+
+    public static function assertExplicitUndo(\modX $modx, $current, $target) {
+        // Restoring a property set replaces the reverse relation even when the recorded link is unchanged.
+        foreach (array($current, $target) as $state) {
+            foreach ($state['relations']['elements'] ?? array() as $row) {
+                if (PropertySets::isRecorderElement($modx, $row['element_class'], $row['element'])) {
+                    throw new ApiException('not_reversible', PluginKind::RECORDER_ERROR);
+                }
+            }
+        }
+    }
+
     public function relationAffects(\modX $modx, $object, $name, $value) {
         if ($name !== 'elements') { return array(); }
         $pairs = PropertySets::checkElements($modx, $value, $this->context);
@@ -67,9 +94,9 @@ final class PropertySetKind extends Kind {
         ), array('kind', 'id'));
         return array(
             'assign' => array('description' => 'Attach the property set to an element ({kind, id}); the element\'s own journal entry records the link too.',
-                'read_only' => false, 'input' => $element, 'handler' => 'opAssign'),
+                'read_only' => false, 'input' => $element, 'preflight' => 'preflightElement', 'handler' => 'opAssign'),
             'unassign' => array('description' => 'Detach the property set from an element ({kind, id}).',
-                'read_only' => false, 'input' => $element, 'handler' => 'opUnassign'),
+                'read_only' => false, 'input' => $element, 'preflight' => 'preflightElement', 'handler' => 'opUnassign'),
         );
     }
 
@@ -77,11 +104,17 @@ final class PropertySetKind extends Kind {
 
     public function opUnassign(Context $context, Transaction $tx, $object, array $args): array { return $this->change($context, $tx, $object, $args, false); }
 
+    public function preflightElement(Context $context, $object, array $args): array {
+        PropertySets::assertElementWritable($context->modx, PropertySets::ELEMENTS[$args['kind']], $args['id']);
+        return array();
+    }
+
     private function change(Context $context, Transaction $tx, $object, array $args, $assign) {
         $pair = PropertySets::checkElements($context->modx, array(array('kind' => $args['kind'], 'id' => $args['id'])), $context)[0];
         $elementKind = $context->kinds->get($pair[0]);
         $tx->touch($elementKind, $pair[1]);
         $class = PropertySets::ELEMENTS[$pair[0]];
+        PropertySets::assertElementWritable($context->modx, $class, $pair[1]);
         $setId = (int) $object->get('id');
         $linked = in_array($setId, PropertySets::setsOf($context->modx, $class, $pair[1]), true);
         if ($assign === $linked) { return array('status' => $assign ? 'already_assigned' : 'not_assigned'); }

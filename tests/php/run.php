@@ -7499,6 +7499,100 @@ $rRan = (function ($modx, $scriptProperties) use ($rPluginCode) { eval($rPluginC
 check('plugin file: runs against the component and is a few lines', $rRan === true && substr_count($rPluginCode, "\n") <= 6);
 unset($rSite->event);
 
+// The packaged recorder's SQL identity is reserved for the component and native manager.
+$guardDir = $siteDir . '/recorder-guard';
+mkdir($guardDir . '/core/processors/element/plugin', 0700, true);
+file_put_contents($guardDir . '/core/processors/element/plugin/get.class.php', "<?php\n");
+$guardSite = fakeSite($guardDir, array('modxmcp.auto_static' => false, 'modxmcp.allow_run_processor' => true,
+    'processors_path' => $guardDir . '/core/processors/'));
+$guardContext = new Context($guardSite, array('scope' => 'admin') + $dev->token, $dev->corePath, function () {});
+$guardSite->store('modEvent', array('name' => 'OnWebPageInit'));
+$guardRecorder = 80;
+$guardName = 'mOdXmCp';
+$guardCode = '$modx->getChunk(\'ProtectedFixtureChunk\'); // Shared fixture text';
+$guardSite->store('modPlugin', array('id' => $guardRecorder, 'name' => $guardName, 'plugincode' => $guardCode,
+    'properties' => array('tpl' => array('name' => 'tpl', 'value' => 'ProtectedFixtureChunk'))));
+$guardSite->store('modPluginEvent', array('pluginid' => $guardRecorder, 'event' => 'OnWebPageInit', 'priority' => 0, 'propertyset' => 0));
+$guardOrdinary = $call($guardContext, 'create', array('kind' => 'plugin', 'fields' => array('name' => 'Ordinary fixture', 'content' => '// Shared fixture text')))['id'];
+$guardChunk = $call($guardContext, 'create', array('kind' => 'chunk', 'fields' => array('name' => 'ProtectedFixtureChunk', 'content' => 'Ordinary chunk')));
+$guardSet = $call($guardContext, 'create', array('kind' => 'property_set', 'fields' => array('name' => 'Recorder link fixture')))['id'];
+$guardLink = array('element_class' => 'modPlugin', 'element' => $guardRecorder, 'property_set' => $guardSet);
+$guardSite->store('modElementPropertySet', $guardLink);
+$guardPluginArgs = array('kind' => 'plugin', 'id' => $guardRecorder);
+$guardSetArgs = array('kind' => 'property_set', 'id' => $guardSet);
+$guardPair = array('kind' => 'plugin', 'id' => $guardRecorder);
+$guardOutput = $call($guardContext, 'get', $guardPluginArgs);
+check('recorder guard: native fixture can be read including code, events and property set', $guardOutput['fields']['content'] === $guardCode
+    && $guardOutput['relations']['events'][0]['event'] === 'OnWebPageInit' && $guardOutput['relations']['property_sets'] === array($guardSet));
+
+$guardRefuse = function ($label, $tool, array $args, $code = 'validation_failed') use ($guardContext, $call) {
+    $e = throws('recorder guard: ' . $label, ApiException::class, function () use ($guardContext, $call, $tool, $args) { $call($guardContext, $tool, $args); });
+    check('recorder guard: ' . $label . ' names the protected recorder', $e && $e->errorCode === $code && strpos($e->getMessage(), 'modxMCP recorder') !== false);
+};
+$guardProcessors = $guardSite->processorCalls;
+$guardNativeEvents = $guardSite->events;
+$guardHistory = $guardContext->journal()->changesets(array(), 50);
+foreach (array(true, false) as $guardDry) {
+    $guardMode = array('dry_run' => $guardDry);
+    $guardSuffix = $guardDry ? ' plan' : ' write';
+    $guardRefuse('same-name create' . $guardSuffix, 'create', $guardMode + array('kind' => 'plugin', 'fields' => array('name' => ' MoDXMCP ', 'content' => 'return;')));
+    $guardRefuse('rename to reserved name' . $guardSuffix, 'update', $guardMode + array('kind' => 'plugin', 'id' => $guardOrdinary, 'fields' => array('name' => 'MoDXMCP')));
+    $guardRefuse('relation-only update' . $guardSuffix, 'update', $guardMode + $guardPluginArgs + array('relations' => array('events' => array())));
+    $guardRefuse('code edit' . $guardSuffix, 'edit_code', $guardMode + $guardPluginArgs + array('edits' => array(array('start_line' => 1, 'replacement' => 'return;'))));
+    $guardRefuse('delete' . $guardSuffix, 'delete', $guardMode + $guardPluginArgs);
+    $guardRefuse('duplicate' . $guardSuffix, 'duplicate', $guardMode + $guardPluginArgs + array('new_name' => 'Ordinary copy'));
+    $guardRefuse('make_static' . $guardSuffix, 'invoke', $guardMode + $guardPluginArgs + array('op' => 'make_static'));
+    $guardRefuse('reverse unlink in list' . $guardSuffix, 'update', $guardMode + $guardSetArgs + array('relations' => array('elements' => array())));
+    $guardRefuse('reverse link on create' . $guardSuffix, 'create', $guardMode + array('kind' => 'property_set', 'fields' => array('name' => 'New set'), 'relations' => array('elements' => array($guardPair))));
+    $guardRefuse('reverse unlink operation' . $guardSuffix, 'invoke', $guardMode + $guardSetArgs + array('op' => 'unassign', 'args' => $guardPair));
+    $guardRefuse('delete linked property set' . $guardSuffix, 'delete', $guardMode + $guardSetArgs);
+}
+foreach (array('element/plugin/update', 'element/plugin/event/remove', 'element/propertyset/updatefromelement', 'element/propertyset/removeelement', 'element/sort') as $guardProcessor) {
+    $guardRefuse('raw ' . $guardProcessor, 'run_processor', array('processor' => $guardProcessor, 'confirm' => true));
+}
+check('recorder guard: raw core reads are available', !$call($guardContext, 'run_processor', array('processor' => 'element/plugin/get'))['performed']
+    && RunProcessorAction::refusal('element/plugin/event/getlist') === null && RunProcessorAction::refusal('element/propertyset/getproperties') === null);
+
+$guardReplace = array('find' => 'Shared fixture text', 'replacement' => 'Edited fixture text', 'kinds' => array('plugin'));
+$guardPreview = $call($guardContext, 'replace', $guardReplace + array('dry_run' => true));
+check('recorder guard: replace omits the recorder and reports the ordinary match', array_column($guardPreview['objects'], 'id') === array($guardOrdinary)
+    && !isset(((array) $guardPreview['revisions'])['plugin:' . $guardRecorder]));
+$guardRefuse('replace refuses recorder alongside an ordinary selected item', 'replace', $guardReplace + array('expected_revisions' =>
+    (array) $guardPreview['revisions'] + array('plugin:' . $guardRecorder => $guardOutput['revision'])));
+$guardRename = $call($guardContext, 'invoke', array('kind' => 'chunk', 'id' => $guardChunk['id'], 'op' => 'rename', 'args' => array('new_name' => 'RenamedFixtureChunk')));
+check('recorder guard: rename reports protected code and stored properties as manual', array_column($guardRename['manual'], 'field') === array('content', 'properties')
+    && array_column($guardRename['manual'], 'id') === array($guardRecorder, $guardRecorder) && !isset(((array) $guardRename['revisions'])['plugin:' . $guardRecorder]));
+check('recorder guard: refused writes and plans leave processors, events, journal and fixture state alone', $guardSite->processorCalls === $guardProcessors
+    && $guardSite->events === $guardNativeEvents && $guardContext->journal()->changesets(array(), 50) === $guardHistory
+    && $call($guardContext, 'get', $guardPluginArgs) == $guardOutput && $guardSite->row('modPlugin', $guardOrdinary)['plugincode'] === '// Shared fixture text');
+
+$guardOrdinaryEdit = $call($guardContext, 'replace', $guardReplace + array('expected_revisions' => (array) $guardPreview['revisions']));
+check('recorder guard: ordinary plugin replacement and undo still work', $guardOrdinaryEdit['changeset_id'] !== null
+    && $call($guardContext, 'undo', array('changeset_id' => $guardOrdinaryEdit['changeset_id'], 'confirm' => true))['performed']
+    && $guardSite->row('modPlugin', $guardOrdinary)['plugincode'] === '// Shared fixture text');
+$guardRelationEdit = $call($guardContext, 'update', $guardSetArgs + array('relations' => array('elements' => array($guardPair, array('kind' => 'plugin', 'id' => $guardOrdinary)))));
+check('recorder guard: unrelated reverse link updates preserve the recorder link',
+    $guardSite->getCount('modElementPropertySet', $guardLink) === 1
+    && $guardSite->getCount('modElementPropertySet', array('element' => $guardOrdinary) + $guardLink) === 1);
+$guardRefuse('historical relation rewrite', 'undo', array('changeset_id' => $guardRelationEdit['changeset_id'], 'confirm' => true, 'force' => true), 'not_reversible');
+
+// Synthetic native changes give the journal protected names on either side of an undo.
+$guardNativeRename = function ($name) use ($guardContext, $guardSite, $guardRecorder) {
+    list(, $info) = ModxMCP\Write\Writer::run($guardContext, 'fixture', function ($tx) use ($guardContext, $guardSite, $guardRecorder, $name) {
+        $tx->touch($guardContext->kinds->get('plugin'), $guardRecorder);
+        $guardSite->store('modPlugin', array('name' => $name) + $guardSite->row('modPlugin', $guardRecorder));
+        return array('result' => array());
+    });
+    return $info['changeset_id'];
+};
+$guardPast = $guardNativeRename('Past fixture name');
+foreach (array(false, true) as $guardConfirm) {
+    $guardRefuse('explicit undo with recorder target', 'undo', array('changeset_id' => $guardPast, 'confirm' => $guardConfirm, 'force' => true), 'not_reversible');
+}
+$guardCurrent = $guardNativeRename($guardName);
+$guardRefuse('explicit undo with recorder current identity', 'undo', array('changeset_id' => $guardCurrent, 'confirm' => true, 'force' => true), 'not_reversible');
+check('recorder guard: undo refusal leaves recorder and reverse link intact', $call($guardContext, 'get', $guardPluginArgs) == $guardOutput);
+
 // --- Open in the manager ---
 $oDir = realpath(sys_get_temp_dir()) . '/modxmcp-open-' . bin2hex(random_bytes(6));
 mkdir($oDir . '/core', 0700, true);

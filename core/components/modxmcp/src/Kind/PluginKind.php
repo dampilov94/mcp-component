@@ -2,8 +2,12 @@
 namespace ModxMCP\Kind;
 
 use ModxMCP\ApiException;
+use ModxMCP\Context;
+use ModxMCP\Manager\Recorder;
 
 final class PluginKind extends Kind {
+    const RECORDER_ERROR = 'The modxMCP recorder plugin is managed by the component and cannot be changed through the API.';
+
     public function name() { return 'plugin'; }
 
     public function label() { return 'Plugin'; }
@@ -30,7 +34,40 @@ final class PluginKind extends Kind {
         );
     }
 
-    public function operations() { return $this->staticOperations(); }
+    public static function isRecorder($name): bool {
+        return strcasecmp(trim((string) $name), Recorder::PLUGIN_NAME) === 0;
+    }
+
+    public static function assertNameWritable($name) {
+        if (self::isRecorder($name)) { throw new ApiException('validation_failed', self::RECORDER_ERROR); }
+    }
+
+    public function assertColumns(array $columns, $creating) {
+        self::assertNameWritable($columns['name'] ?? '');
+    }
+
+    public function assertObjectWritable(\modX $modx, $object, $op) {
+        self::assertNameWritable($object->get('name'));
+    }
+
+    public static function assertExplicitUndo($current, $target) {
+        foreach (array($current, $target) as $state) {
+            if (self::isRecorder($state['fields']['name'] ?? '')) {
+                throw new ApiException('not_reversible', self::RECORDER_ERROR);
+            }
+        }
+    }
+
+    public function operations() {
+        $operations = $this->staticOperations();
+        $operations['make_static']['preflight'] = 'preflightMakeStatic';
+        return $operations;
+    }
+
+    public function preflightMakeStatic(Context $context, $object, array $args): array {
+        $this->assertObjectWritable($context->modx, $object, 'make_static');
+        return array();
+    }
 
     public function relationSpecs() {
         return array(

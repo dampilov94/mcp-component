@@ -44,6 +44,12 @@ final class RunProcessorAction extends WriteAction {
     /** A path segment that starts like this removes or empties something: it needs confirm: true. */
     const DESTRUCTIVE = '/^(remove|delete|purge|empty|clear|flush|truncate|uninstall|reset|wipe|destroy|drop)/';
 
+    private const ELEMENT_READS = array(
+        'element/plugin/get', 'element/plugin/getlist',
+        'element/plugin/event/get', 'element/plugin/event/getassoc', 'element/plugin/event/getlist',
+        'element/propertyset/get', 'element/propertyset/getlist', 'element/propertyset/getnodes', 'element/propertyset/getproperties',
+    );
+
     public function name() { return 'run_processor'; }
     public function group() { return 'maintenance'; }
     public function scope() { return Scope::ADMIN; }
@@ -57,7 +63,7 @@ final class RunProcessorAction extends WriteAction {
     public function description() {
         return 'Escape hatch: run a MODX processor directly, for what the dedicated tools do not cover (disabled unless the administrator turns it on). '
             . 'Not journaled and not undoable. Without confirm: true it only checks the processor and returns the plan. '
-            . 'Processors for users, access, settings, packages, files and login are refused; use the tools and kinds for those. '
+            . 'Processors for users, access, settings, packages, files and login, and write processors for plugins and property sets are refused; use the dedicated tools and kinds for those. '
             . 'A processor error comes back as success: false, not as a tool error.';
     }
 
@@ -86,6 +92,10 @@ final class RunProcessorAction extends WriteAction {
 
     /** The reason a processor path is refused outright, or null. */
     public static function refusal($processor) {
+        if ($processor === 'element/sort' || strpos($processor, 'element/plugin/') === 0 || strpos($processor, 'element/propertyset/') === 0) {
+            return in_array($processor, self::ELEMENT_READS, true) ? null
+                : 'Plugins and property sets are changed through their dedicated kinds, which protect the modxMCP recorder.';
+        }
         foreach (self::REFUSED as $prefix => $message) {
             if (strncmp($processor, $prefix, strlen($prefix)) === 0) { return $message; }
         }

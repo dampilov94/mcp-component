@@ -6,6 +6,7 @@ use ModxMCP\Code\CodeSearch;
 use ModxMCP\Context;
 use ModxMCP\Journal\Snapshot;
 use ModxMCP\Kind\Objects;
+use ModxMCP\Kind\PluginKind;
 use ModxMCP\Kind\StaticPath;
 use ModxMCP\Schema;
 use ModxMCP\Write\Writer;
@@ -70,6 +71,7 @@ final class ReplaceAction extends WriteAction {
             foreach ($selection as $key => $item) {
                 $state = $tx->touch($item[0], $item[1]);
                 if ($state === null) { throw new ApiException('not_found', 'Object no longer exists: ' . $key); }
+                if ($item[0] instanceof PluginKind) { PluginKind::assertNameWritable($state['fields']['name']); }
                 $states[$key] = $state;
                 if (Snapshot::revision($state) !== $expected[$key]) { $changed[] = $key; }
             }
@@ -132,6 +134,7 @@ final class ReplaceAction extends WriteAction {
         $objects = array();
         $truncated = false;
         $skippedStatic = false;
+        $skippedRecorder = false;
         foreach ($kinds as $kind) {
             $hits = array();
             foreach (CodeSearch::objects($context, $kind, $args['find']) as $entry) {
@@ -141,6 +144,7 @@ final class ReplaceAction extends WriteAction {
                 $count = 0;
                 $this->replace($content[0], $args, $count);
                 if (!$count) { continue; }
+                if ($kind instanceof PluginKind && PluginKind::isRecorder($object->get('name'))) { $skippedRecorder = true; continue; }
                 if ($content[1] && !StaticPath::writable($context->modx, $content[2])) { $skippedStatic = true; continue; }
                 if (count($objects) + count($hits) === $limit) { $truncated = true; break; }
                 $id = (int) $object->get('id');
@@ -161,6 +165,7 @@ final class ReplaceAction extends WriteAction {
         if ($skippedStatic) {
             $context->warnings[] = 'Some static elements were skipped because their files are outside modxmcp.static_roots or protected from writes.';
         }
+        if ($skippedRecorder) { $context->warnings[] = PluginKind::RECORDER_ERROR; }
         $revisions = array();
         $total = 0;
         foreach ($objects as $object) { $revisions[$object['kind'] . ':' . $object['id']] = $object['revision']; $total += $object['occurrences']; }
