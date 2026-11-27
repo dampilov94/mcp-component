@@ -5,6 +5,7 @@ use ModxMCP\ApiException;
 use ModxMCP\Context;
 use ModxMCP\Integration\GallerySubject;
 use ModxMCP\Journal\Subjects;
+use ModxMCP\Journal\Visibility;
 use ModxMCP\Schema;
 
 final class HistoryDiffAction extends Action {
@@ -31,7 +32,8 @@ final class HistoryDiffAction extends Action {
     }
 
     public function run(array $args, Context $context) {
-        $changeset = $context->journal()->changeset($args['changeset_id']);
+        $hidden = array_fill_keys(Visibility::hiddenKinds($context), true);
+        $changeset = $context->journal()->changeset($args['changeset_id'], array('hidden_kinds' => array_keys($hidden)));
         if (!$changeset) { throw new ApiException('not_found', "No changeset {$args['changeset_id']}."); }
         $blobs = $context->blobs();
         $load = function ($revision) use ($blobs) {
@@ -47,7 +49,7 @@ final class HistoryDiffAction extends Action {
         }
         $restricted = false;
         foreach ($changeset['changes'] as $change) {
-            if (!HistoryAction::changeVisible($context, $change)) { $restricted = true; continue; }
+            if (isset($hidden[$change['kind']])) { $restricted = true; continue; }
             $item = array('kind' => $change['kind'], Subjects::keyField($context, $change['kind']) => Subjects::publicKey($context, $change['kind'], $change['object_key']),
                 'name' => $change['label'], 'op' => $change['op']);
             $before = $load($change['before_revision']);

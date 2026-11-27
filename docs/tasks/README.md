@@ -116,6 +116,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 78 | [Protect drafts when deleting a resource subtree](78-draft-delete-cascade.md) | `task/78-draft-delete-cascade` | merged |
 | 79 | [Use the service user's stored MODX permissions](79-service-user-permissions.md) | `task/79-service-user-permissions` | merged |
 | 80 | [Finish the current component audit](80-component-audit-followups.md) | `task/80-component-audit-followups` | merged |
+| 81 | [Enforce kind visibility in the journal](81-history-kind-visibility.md) | `task/81-history-kind-visibility` | merged |
 
 ## Doing several briefs in a row
 
@@ -182,6 +183,10 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 81 is merged locally. fordev has the five runtime files from `0fd4e44` and the
+  updated guide, verified by hash. Originals are in `.local/fordev-before-task81/`.
+  Both transports returned matching resource history details. Restricted records were
+  exercised offline. PHP 7.4.33 passed 5721 PHP checks and 43 Node tests.
 - Task 80 is merged locally. On fordev, 23 component files from `bd818d3` were deployed
   and verified by hash. Originals are in `.local/fordev-before-task80/`. Both transports
   returned matching prompts. Fresh install, update from alpha3 and uninstall passed on
