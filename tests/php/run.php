@@ -7884,7 +7884,7 @@ $oFolder = $oMake('Папка');
 $oKid1 = $call($oCtx(), 'create', array('kind' => 'resource', 'fields' => array('pagetitle' => 'Дочерняя 1', 'parent' => $oFolder, 'content' => 'x')))['id'];
 $oKid2 = $call($oCtx(), 'create', array('kind' => 'resource', 'fields' => array('pagetitle' => 'Дочерняя 2', 'parent' => $oFolder, 'content' => 'x')))['id'];
 $oSite->lockResource($oKid2, 601);
-$oDel = $call($oCtx(), 'delete', array('kind' => 'resource', 'id' => $oFolder));
+$oDel = $call($oCtx(), 'delete', array('kind' => 'resource', 'id' => $oFolder, 'force' => true));
 check('locks: an API delete leaves no lock of its own on the children', $oSite->getObject('modResource', $oKid1)->get('deleted') == 1 && $oSite->resourceLock($oKid1) === 0);
 check('locks: a lock a person held before the call is kept', $oSite->resourceLock($oKid2) === 601);
 $oSite->unlockResource($oKid2);
