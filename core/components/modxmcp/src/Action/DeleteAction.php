@@ -6,8 +6,6 @@ use ModxMCP\Context;
 use ModxMCP\Code\Usages;
 use ModxMCP\Journal\Snapshot;
 use ModxMCP\Kind\Objects;
-use ModxMCP\Kind\PluginKind;
-use ModxMCP\Kind\PropertySetKind;
 use ModxMCP\Kind\ResourceKind;
 use ModxMCP\Kind\StaticFiles;
 use ModxMCP\Schema;
@@ -36,41 +34,58 @@ final class DeleteAction extends WriteAction {
     public function run(array $args, Context $context) {
         $kind = Objects::kind($context, $args['kind'], true);
         Objects::assertGenericWrites($kind);
-        $object = Objects::resolve($context, $kind, $args);
-        $id = $kind->keyOf($object);
-        $kind->assertObjectWritable($context->modx, $object, 'delete');
-        $label = (string) $kind->value($object, $kind->nameField());
+        $id = $kind->keyOf(Objects::resolve($context, $kind, $args));
         $dry = $this->isDryRun($args, $context);
 
-        list($result, $info) = Writer::run($context, $this->name(), function ($tx) use ($context, $kind, $id, $label, $args, $dry) {
+        $prepare = function ($tx) use ($context, $kind, $id, $args, $dry) {
             $before = $tx->touch($kind, $id);
             if ($before === null) { throw new ApiException('not_found', "No {$kind->name()} with " . Objects::keyText($kind, $id) . '.'); }
-            if ($kind instanceof PluginKind || $kind instanceof PropertySetKind) {
-                $kind->assertObjectWritable($context->modx, Objects::resolveKey($context, $kind, $id), 'delete');
-            }
+            $object = Objects::resolveKey($context, $kind, $id);
+            $kind->assertObjectWritable($context->modx, $object, 'delete');
             Objects::assertRevision($context, $kind, $id, $before, $args);
-            if (!$dry) { Objects::assertNotOpen($context, $kind, $id, $args); }
             $tx->keepDeleteExtra($kind, $id);
             foreach ($kind->deleteCascade($context->modx, $id) as $cascade) {
                 $other = $context->kinds->get($cascade[0]);
                 if ($other) { $tx->touch($other, $cascade[1]); }
             }
-            if ($kind instanceof ResourceKind) { $kind->guardDeleteCascade($context->modx, $tx, $id); }
+            $affected = array();
+            if ($kind instanceof ResourceKind) {
+                $affected = $kind->guardDeleteCascade($context->modx, $tx, $id);
+            } elseif (!$dry) {
+                foreach ($kind->alsoAffected($context->modx, $id, array(), 'delete') as $other) { $tx->touch($kind, $other); }
+            }
+            $locks = array();
+            foreach (array_merge(array($id), $affected) as $resourceId) {
+                if ($dry) {
+                    $open = $kind->openInManager($context->modx, $resourceId);
+                    if ($open) { $locks[$resourceId] = $open; }
+                } else {
+                    Objects::assertNotOpen($context, $kind, $resourceId, $args);
+                }
+            }
+            return array($before, $object, $locks);
+        };
+        list($result, $info) = Writer::run($context, $this->name(), function ($tx) use ($context, $kind, $id, $dry, $prepare) {
+            list($before, $object, $locks) = $dry ? $prepare($tx) : $tx->preflight($prepare);
+            $label = (string) $kind->value($object, $kind->nameField());
             if ($dry) {
                 $related = array();
                 foreach ($before['relations'] + Snapshot::captureDeleteExtra($context->modx, $kind, $id) as $name => $rows) {
                     if ($rows) { $related[$name] = count($rows); }
                 }
-                return array('result' => array(
+                $result = array(
                     'kind' => $kind->name(), $kind->keyField() => $id, 'revision' => Snapshot::revision($before),
                     'would_delete' => array('name' => $label, 'related_rows' => $related ? $related : new \stdClass()),
                     'reversible' => true,
-                ) + Objects::openPlan($context, $kind, $id) + $this->usagePlan($context, $kind, $id));
+                ) + $this->usagePlan($context, $kind, $id);
+                if (isset($locks[$id])) { $result['open_in_manager'] = $locks[$id]; }
+                if ($kind instanceof ResourceKind && $locks) {
+                    $result['locked_resources'] = array();
+                    foreach ($locks as $resourceId => $open) { $result['locked_resources'][] = array('id' => $resourceId) + $open; }
+                }
+                return array('result' => $result);
             }
-            if (!$kind instanceof ResourceKind) {
-                foreach ($kind->alsoAffected($context->modx, $id, array(), 'delete') as $other) { $tx->touch($kind, $other); }
-            }
-            $staticPath = $kind->effectiveContent(Objects::resolveKey($context, $kind, $id))[2];
+            $staticPath = $kind->effectiveContent($object)[2];
             if ($kind->usesProcessors()) {
                 StaticFiles::withoutNativeCleanup($context->modx, $kind, function () use ($context, $kind, $id) {
                     Objects::process($context->modx, $kind->processorPath() . $kind->deleteProcessor(), $kind->processorKey($id), $kind->processorOptions());
