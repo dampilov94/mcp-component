@@ -121,6 +121,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 83 | [Protect the packaged recorder plugin from API changes](83-protect-recorder-plugin.md) | `task/83-protect-recorder-plugin` | merged |
 | 84 | [Apply Fenom checks only where pdoTools parses Fenom](84-fenom-parser-modes.md) | `task/84-fenom-parser-modes` | merged |
 | 85 | [Complete the remaining review corrections](85-audit-followups.md) | `task/85-audit-followups` | merged |
+| 86 | [Validate explicit line ranges against expect](86-line-edit-range.md) | `task/86-line-edit-range` | merged |
 
 ## Doing several briefs in a row
 
@@ -187,6 +188,10 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 86 is merged locally. Four component files from `2336c31` were deployed
+  and verified on fordev. Originals are in `.local/fordev-before-task86/`. Range
+  previews passed on a temporary chunk, which session undo removed. PHP 7.4.33
+  passed 5861 checks and all 45 Node tests passed in WSL.
 - Task 85 is merged locally. The 41 component files from `c440ab2` were deployed and
   verified on fordev. Originals are in `.local/fordev-before-task85/`. The stand's
   preflight, authenticated API and file root response passed. PHP 7.4.33 passed 5854

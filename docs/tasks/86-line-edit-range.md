@@ -16,3 +16,11 @@ line editor used by `modx_edit_code` and `modx_edit_file` (see tasks 50 and 57).
 one. It verifies the expected line count before looking for a match. Both schemas and
 the guide explain the rule. Offline fixtures cover unequal lengths in both directions,
 an unchanged file after refusal, CRLF, inferred ranges, relocation and inserts.
+
+## Review
+
+`npm run check` and `npm test` passed on PHP 7.4.33 in WSL with 5861 PHP checks and
+45 Node tests. The four component files from `2336c31` were deployed and verified
+on fordev. Originals are in `.local/fordev-before-task86/`. A mismatched preview
+was refused, a matching preview passed, and the fixture revision stayed the same.
+Session undo removed the temporary chunk.
