@@ -24,5 +24,12 @@ Branch `task/89-secret-handling` from `main`.
   without executing queries against the process list. The architect verified GET,
   POST and `no-store` using a stub connector on local PHP. The web builder returned
   HTTP 403 before bootstrap, and its CLI path reached an isolated bootstrap marker.
+
+## Review
+
+Both runtime files from `df1a895` were backed up and deployed to fordev with byte
+verification. The authenticated API responded, and the stand's disabled SQL setting
+still kept the tool out of the manifest and blocked dispatch. Token issuance and the
+SQL table guard were verified offline.
 - `npm run check` and `npm test` passed on PHP 7.4.33 in the disposable WSL tree.
   The suite completed 5888 PHP checks and 45 Node tests with no skips.

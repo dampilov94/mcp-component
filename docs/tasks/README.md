@@ -124,6 +124,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 86 | [Validate explicit line ranges against expect](86-line-edit-range.md) | `task/86-line-edit-range` | merged |
 | 87 | [Finish validation before resource writes](87-resource-write-preflight.md) | `task/87-resource-write-preflight` | merged |
 | 88 | [Keep directory listing within the read policy](88-list-files-boundaries.md) | `task/88-list-files-boundaries` | merged |
+| 89 | [Protect secrets in token issuance, builds and SQL diagnostics](89-secret-handling.md) | `task/89-secret-handling` | merged |
 
 ## Doing several briefs in a row
 
@@ -188,8 +189,13 @@ Lessons from briefs 33–34:
 
 <a id="handoff-2026-11-24"></a>
 
-## Handoff (2026-11-25)
+## Handoff (2026-11-29)
 
+- Task 89 is merged locally. Both runtime files from `df1a895` were deployed and
+  verified over FTPS on fordev. Originals are in `.local/fordev-before-task89/`.
+  The authenticated API still works with raw SQL disabled. PHP 7.4.33 passed 5888
+  checks and all 45 Node tests passed in WSL. The package builder was checked on
+  local PHP without building a release.
 - Tasks 87 and 88 are merged locally. Six files from `22d882c` were deployed and
   verified on fordev. Originals are in `.local/fordev-before-task87-88/`. The stand
   listing, two-page reorder, undo and fixture cleanup passed. PHP 7.4.33 passed 5880
