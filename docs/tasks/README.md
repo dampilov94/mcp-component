@@ -125,6 +125,9 @@ below) or append a `## Review` section to the brief with numbered change request
 | 87 | [Finish validation before resource writes](87-resource-write-preflight.md) | `task/87-resource-write-preflight` | merged |
 | 88 | [Keep directory listing within the read policy](88-list-files-boundaries.md) | `task/88-list-files-boundaries` | merged |
 | 89 | [Protect secrets in token issuance, builds and SQL diagnostics](89-secret-handling.md) | `task/89-secret-handling` | merged |
+| 90 | [Make draft preview omissions and unexpected publication visible](90-draft-preview-warnings.md) | `task/90-draft-preview-warnings` | merged |
+| 91 | [Bound journal pruning and common lookups](91-bounded-history-and-lookups.md) | `task/91-bounded-history-and-lookups` | merged |
+| 92 | [Align rendering, manager requests and journal diagnostics](92-audit-behavior-and-docs.md) | `task/92-audit-behavior-and-docs` | merged |
 
 ## Doing several briefs in a row
 
@@ -191,6 +194,12 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-29)
 
+- Tasks 90–92 are merged locally. The stand has all 41 changed component files
+  from `5d27a03`, verified over FTPS. Original files are in
+  `.local/fordev-before-task90-92/`. The authenticated activity summary,
+  resource name lookup, orphan scan and draft listing passed on fordev.
+  Both offline checks passed on PHP 7.4.33 with 5915 PHP checks and 45 Node
+  tests. The new journal token index is applied by the package installer.
 - Task 89 is merged locally. Both runtime files from `df1a895` were deployed and
   verified over FTPS on fordev. Originals are in `.local/fordev-before-task89/`.
   The authenticated API still works with raw SQL disabled. PHP 7.4.33 passed 5888

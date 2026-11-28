@@ -64,7 +64,7 @@ final class WriteFileAction extends FileWriteAction {
             }
             Snapshot::writeFile($path, $content);
             return array('result' => array(), 'summary' => ($before === null ? 'create' : 'update') . " file {$relative}");
-        }, $dry);
+        }, $dry, !empty($args['skip_lint']));
         if ($dry) { return $this->plan($context, $result); }
         return $this->filesWritten($info) + array('size' => strlen($content));
     }

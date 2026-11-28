@@ -232,12 +232,16 @@ check('log: limit keeps newest matching entry', $limitedLog['truncated'] && $lim
 $filteredLog = ModxMCP\Verify\LogReader::tail($logPath, 1, 262144, 'TRACE TWO');
 check('log: filter covers whole entry before limit', !$filteredLog['truncated'] && $filteredLog['entries'] === array($log['entries'][1]));
 check('log: cursor at end is empty', ModxMCP\Verify\LogReader::tail($logPath, 50, 262144, '', $log['end_offset'])['returned'] === 0);
+$logBaseline = ModxMCP\Verify\LogReader::position($logPath);
+check('log growth: an unchanged log has no new entries', ModxMCP\Verify\LogReader::addedSince($logPath, $logBaseline, 262144)['returned'] === 0);
 file_put_contents($logPath, $logTwo, FILE_APPEND);
+check('log growth: only entries appended to the captured cursor count', ModxMCP\Verify\LogReader::addedSince($logPath, $logBaseline, 262144)['returned'] === 1);
 $newLog = ModxMCP\Verify\LogReader::tail($logPath, 50, 262144, '', $log['end_offset']);
 check('log: appended entries and new end cursor', $newLog['entries'] === array($log['entries'][2]) && $newLog['end_offset'] === $log['size'] + strlen($logTwo));
 $midLog = ModxMCP\Verify\LogReader::tail($logPath, 50, 262144, '', 40);
 check('log: cursor inside an entry drops its tail', $midLog['returned'] === 3 && $midLog['entries'][0]['message'] === 'second');
 file_put_contents($logPath, $logTwo);
+check('log growth: truncation invalidates the cursor', ModxMCP\Verify\LogReader::addedSince($logPath, $logBaseline, 262144) === array('returned' => 0, 'truncated' => true));
 $resetLog = ModxMCP\Verify\LogReader::tail($logPath, 50, 262144, '', $newLog['end_offset']);
 check('log: rotation resets cursor', $resetLog['reset'] && $resetLog['returned'] === 1 && $resetLog['end_offset'] === strlen($logTwo));
 file_put_contents($logPath, $logOne . str_repeat('old continuation x', 1000) . "\n" . $logTwo . $logThree);
@@ -370,6 +374,7 @@ throws('lint: create with broken PHP', ApiException::class, function () use ($ca
 check('lint: nothing was created', $site->getCount('modPlugin') === 0);
 $skipped = $call($dev, 'update', array('kind' => 'snippet', 'id' => $snippet['id'], 'fields' => array('content' => 'return (;'), 'skip_lint' => true));
 check('lint: skip_lint saves and warns', $skipped['changed'] === array('content') && count($dev->warnings) === 1);
+check('lint: an explicit bypass is visible in the journal', strpos($dev->journal()->changeset($skipped['changeset_id'])['summary'], '[skip_lint] ') === 0);
 check('lint: chunks are not PHP', $call($dev, 'update', array('kind' => 'chunk', 'id' => 1, 'fields' => array('description' => 'if (')))['changeset_id'] !== null);
 
 // Relations
@@ -2453,6 +2458,25 @@ check('retention: age batches and cut-off are strict', $retention->run($sizeCont
     && $sizeContext->journal()->oldestChangesetIds(PHP_INT_MAX, 500) === array(604));
 check('retention: age may expire the last changeset and its old checkpoints', $retention->run($sizeContext, $retNow + 1)['changesets'] === 1
     && $sizeContext->journal()->lastChangesetId() === 0 && (int) $sizeSite->pdo->query('SELECT COUNT(*) FROM modx_modxmcp_checkpoints')->fetchColumn() === 0);
+
+list($boundedSite, $boundedContext) = $retentionSite();
+$boundedSite->options['modxmcp.history_retention_days'] = 0;
+$boundedSite->options['modxmcp.history_max_bytes'] = 1;
+$boundedJournal = $boundedContext->journal();
+$boundedHash = $boundedContext->blobs()->put('A snapshot shared by all retained changes.');
+for ($i = 0; $i < 503; $i++) {
+    $boundedJournal->commit(array('tool' => 'test'), array(array('kind' => 'chunk', 'object_key' => $i,
+        'label' => 'size', 'op' => 'create', 'before_revision' => null, 'after_revision' => $boundedHash, 'reversible' => true)));
+}
+$ageBlobs($boundedContext, $retNow - 7200);
+$boundedFirst = $retention->run($boundedContext, $retNow);
+check('retention: size eviction is bounded per run and keeps shared snapshots', $boundedFirst['changesets'] === 500
+    && $boundedFirst['blobs'] === 0 && $boundedJournal->oldestChangesetIds(PHP_INT_MAX, 500) === array(501, 502, 503));
+check('retention: the following run continues eviction without removing the newest changeset', $retention->run($boundedContext, $retNow)['changesets'] === 2
+    && $boundedJournal->oldestChangesetIds(PHP_INT_MAX, 500) === array(503) && $boundedContext->blobs()->has($boundedHash));
+$freshenedHash = $boundedContext->blobs()->put('A concurrently reused snapshot.');
+check('retention: blob deletion refuses a snapshot made fresh since inventory', !$boundedContext->blobs()->delete($freshenedHash, $retNow - 3600)
+    && $boundedContext->blobs()->has($freshenedHash));
 
 // The hourly hook is exercised by real Writer commits, including failure isolation.
 list($hookSite, $hookContext) = $retentionSite();
@@ -7230,6 +7254,14 @@ foreach (array(array('changeset_id' => $visibilityPrivate), array('changeset_id'
 check('journal visibility: a rejected mixed undo leaves the visible resource and journal as they were',
     $visibilityJournal->lastChangesetId() === $visibilityOther && $visibilitySite->row('modChunk', $visibilityChunk['id'])['description'] === 'Keep this change');
 
+$visibilityJournal->commit(array('source' => 'manager'), array($visibilityPublicChange));
+$visibilityJournal->commit(array('source' => 'manager'), array($visibilityPrivateChange));
+$visibilitySince = time() - 60;
+$visibilityInfo = $call($visibilityRead, 'site_info', array('manager_changes_since' => $visibilitySince));
+check('site_info: activity uses an explicit window and existing kind visibility', $visibilityInfo['manager_changes_since'] === $visibilitySince
+    && $visibilityInfo['recent_manager_changes'] === 1 && $call($visibilityContext('admin'), 'site_info')['recent_manager_changes'] === 2);
+check('site_info: activity is omitted when the token cannot use history', !isset($call($visibilityContext('read', array('history')), 'site_info')['recent_manager_changes']));
+
 $visibilitySite->options['modxmcp.disabled_groups'] = 'access';
 $visibilitySite->store('modUser', array('id' => 2, 'username' => 'Journal manager'));
 $visibilityManager = new HistoryService($visibilitySite, $visibilitySite->getObject('modUser', 2));
@@ -7238,7 +7270,7 @@ $e = throws('journal visibility: disabled and denied access still hides the user
 });
 check('journal visibility: manager metadata remains available while its group is disabled',
     $e && $e->errorCode === 'not_found'
-    && $visibilityManager->changesets(array('kind' => 'user'))['total'] === 2
+    && $visibilityManager->changesets(array('kind' => 'user'))['total'] === 3
     && $visibilityManager->changeset($visibilityPrivate)['objects'][0]['name'] === 'Private profile fixture'
     && $visibilityManager->changeset($visibilityOrder)['summary'] === 'Private order status fixture');
 
@@ -7382,7 +7414,14 @@ check('recorder: publishing from the tree is recorded as a manager change for a 
 $rSite->store('modResource', array('id' => 900, 'pagetitle' => 'Никогда не видела журнала', 'published' => 0, 'deleted' => 0, 'parent' => 0, 'content' => ''));
 $rBase = $rCount();
 $rSite->runProcessor('resource/publish', array('id' => 900));
-check('recorder: publishing a resource the journal never saw records nothing and is no error', $rCount() === $rBase && Transaction::depth() === 0);
+$rFirstAfter = $rLog()[0];
+$rFirstDiff = $call($rDev, 'history_diff', array('changeset_id' => $rFirstAfter['changeset_id']));
+check('recorder: the first after-only event keeps a visible, non-reversible baseline', $rCount() === $rBase + 1
+    && $rFirstAfter['summary'] === 'OnDocPublished resource 900 in the manager' && $rFirstAfter['source'] === 'manager'
+    && !$rFirstAfter['reversible'] && $rFirstDiff['objects'][0]['changed'] instanceof stdClass
+    && strpos($rFirstDiff['objects'][0]['note'], 'previous state is unknown') !== false && Transaction::depth() === 0);
+$rSite->runProcessor('resource/unpublish', array('id' => 900));
+check('recorder: a later after-only event can use the baseline for undo', $rCount() === $rBase + 2 && $rLog()[0]['reversible']);
 
 // the object was changed outside the journal before the manager save
 $rSite->store('modChunk', array('description' => 'правка по FTP') + $rSite->row('modChunk', $rHead['id']));
@@ -8181,6 +8220,20 @@ $uText = $call($uCtx(), 'run', array('text' => 'просто текст'));
 $uChunkRun = $call($uCtx(), 'run', array('chunk' => 'inner', 'properties' => array('t' => 'x')));
 $uEntries = $uHistory();
 check('run: chunk and text runs are named too', $uEntries[0]['summary'] === 'run chunk inner' && $uEntries[1]['summary'] === 'run text');
+$uSite->options['pdotools.core_path'] = $uDir . '/pdoTools/';
+mkdir($uDir . '/pdoTools/model/pdotools', 0700, true);
+file_put_contents($uDir . '/pdoTools/model/pdotools/pdotools.class.php', "<?php\n");
+$uSite->services['pdoTools'] = new class {
+    public function getChunk($name, array $properties) {
+        return $name . ': ' . $properties['title'];
+    }
+};
+$uSite->options['pdotools_fenom_parser'] = false;
+$uPdoChunk = $call($uCtx(), 'run', array('chunk' => 'inner', 'fenom' => true, 'properties' => array('title' => 'Проверка')));
+check('run: the selected pdoTools renderer receives Fenom properties with the page parser off', $uPdoChunk['ok'] && $uPdoChunk['output'] === 'inner: Проверка');
+$uSite->options['pdotools_fenom_default'] = false;
+$uDisabledFenom = $call($uCtx(), 'run', array('chunk' => 'inner', 'fenom' => true));
+check('run: an explicit Fenom render reports a disabled renderer', !$uDisabledFenom['ok'] && strpos($uDisabledFenom['error']['message'], 'pdoTools with Fenom enabled') !== false);
 $e = throws('run: modx_undo refuses it', ApiException::class, function () use ($call, $uCtx, $uRun) { $call($uCtx(), 'undo', array('changeset_id' => $uRun['changeset_id'], 'confirm' => true)); });
 check('run: the refusal is not_reversible', $e && $e->errorCode === 'not_reversible');
 $call($uCtx(), 'run', array('snippet' => 'thrower'));
@@ -8520,7 +8573,8 @@ foreach (array('read', 'content', 'develop', 'admin') as $scope) {
     check("site info: {$scope} keeps the full overview",
         $fullSiteInfo['php_version'] === PHP_VERSION && $fullSiteInfo['database']['table_prefix'] === 'modx_'
         && $fullSiteInfo['paths']['core'] === $dSite->getOption('core_path') && $fullSiteInfo['counts']['users'] === $dSite->getCount('modUser'));
-    unset($fullSiteInfo['php_version'], $fullSiteInfo['database'], $fullSiteInfo['paths'], $fullSiteInfo['counts']['users']);
+    unset($fullSiteInfo['php_version'], $fullSiteInfo['database'], $fullSiteInfo['paths'], $fullSiteInfo['counts']['users'],
+        $fullSiteInfo['recent_manager_changes'], $fullSiteInfo['manager_changes_since']);
     check("site info: {$scope} shares the same common overview", $fullSiteInfo === $draftSiteInfo);
 }
 
@@ -10364,6 +10418,8 @@ $handoffSite = new class extends modX {
     }
 };
 $handoffKernel = new Kernel($handoffSite, 0);
+$handoffSite->pdo = new PDO('sqlite::memory:');
+fakeSchema($handoffSite->pdo);
 $handoffContext = new Context($handoffSite, $dev->token, $dev->corePath, function () {});
 $handoffSite->store('modUser', array('id' => 50, 'username' => 'service-fixture', 'active' => 1, 'sudo' => 0));
 $handoffSite->store('modUser', array('id' => 51, 'username' => 'sudo-fixture', 'active' => 1, 'sudo' => 1));
@@ -11324,6 +11380,10 @@ $call($dev, 'undo', array('changeset_id' => $opUpd['changeset_id'], 'confirm' =>
 check('tv output_properties: undo restores the first map', array_map('strval', (array) $call($dev, 'get', array('kind' => 'tv', 'id' => $opTv['id']))['fields']['output_properties']) === array('w' => '200', 'alt' => 'Фото', 'cls' => 'img'));
 $call($dev, 'update', array('kind' => 'tv', 'id' => $opTv['id'], 'fields' => array('description' => 'без касания опций')));
 check('tv output_properties: an unrelated update keeps them', array_map('strval', (array) $call($dev, 'get', array('kind' => 'tv', 'id' => $opTv['id']))['fields']['output_properties']) === array('w' => '200', 'alt' => 'Фото', 'cls' => 'img'));
+$opEmpty = array('kind' => 'tv', 'id' => $opTv['id'], 'fields' => array('input_properties' => new stdClass(), 'output_properties' => array()));
+check('tv options: empty maps preserve stored options in both preview and actual update',
+    $call($dev, 'update', $opEmpty + array('dry_run' => true))['would_change'] === array()
+    && $call($dev, 'update', $opEmpty)['changed'] === array());
 
 // --- Pausing the API from the main page (task 51) ---
 $swDir = realpath(sys_get_temp_dir()) . '/modxmcp-switch-' . bin2hex(random_bytes(6));
@@ -11675,6 +11735,8 @@ check('help and the audit prompt mention the rename', strpos(file_get_contents($
 
 require __DIR__ . '/StaticFileReview.php';
 require __DIR__ . '/ResourceWritePreflight.php';
+require __DIR__ . '/DraftPreviewWarnings.php';
+require __DIR__ . '/GraphOrphanReferences.php';
 
 echo $failures ? "{$failures} of {$checks} PHP checks failed.\n" : "PHP: {$checks} checks passed.\n";
 exit($failures ? 1 : 0);

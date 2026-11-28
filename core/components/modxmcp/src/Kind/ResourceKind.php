@@ -162,7 +162,7 @@ final class ResourceKind extends Kind {
                 'read_only' => false, 'needs_object' => true, 'check_open' => false, 'plan' => 'planDiscardDraft', 'handler' => 'opDiscardDraft',
                 'input' => Schema::obj(array('confirm' => $confirm))),
             'list_drafts' => array(
-                'description' => 'Every open draft: original id and title, draft id, created_at, author, preview_url and original_changed. Takes no id.',
+                'description' => 'Every open draft with its original, author, timestamps and preview URL. Flags changes to the original and whether the draft is published or scheduled. Takes no id.',
                 'read_only' => true, 'needs_object' => false, 'input' => Schema::obj(), 'handler' => 'opListDrafts'),
             'list_gallery' => array(
                 'description' => 'List a miniShop2 product’s root gallery images in rank and ID order. Returns total and images with stored URLs and available thumbnails.',
@@ -559,13 +559,18 @@ final class ResourceKind extends Kind {
         if (isset($ref['id'])) { return parent::find($modx, $ref); }
         if (!isset($ref['name']) || $ref['name'] === '') { return null; }
         foreach (array('alias', 'uri', 'pagetitle') as $column) {
-            $found = $modx->getCollection('modResource', array($column => (string) $ref['name']));
-            if (count($found) > 1) {
-                $ids = array();
-                foreach ($found as $item) { $ids[] = $item->get('id'); }
-                throw new ApiException('validation_failed', "Several resources have {$column} '{$ref['name']}' (ids " . implode(', ', $ids) . '). Use the id.');
+            $query = $modx->newQuery('modResource', array($column => (string) $ref['name']));
+            $query->select(array('id'));
+            $query->sortby('id', 'ASC');
+            $query->limit(2);
+            if (!$query->prepare() || !$query->stmt->execute()) { throw new \RuntimeException('Cannot look up the resource by name.'); }
+            $id = $query->stmt->fetchColumn();
+            if ($id === false) { continue; }
+            $other = $query->stmt->fetchColumn();
+            if ($other !== false) {
+                throw new ApiException('validation_failed', "Several resources have {$column} '{$ref['name']}' (including ids {$id}, {$other}). Use the id.");
             }
-            if ($found) { return parent::find($modx, array('id' => reset($found)->get('id'))); }
+            return parent::find($modx, array('id' => $id));
         }
         return null;
     }

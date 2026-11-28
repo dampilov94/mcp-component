@@ -169,6 +169,7 @@ final class Objects {
             return Kind::canonicalValue($a) === Kind::canonicalValue(json_decode(json_encode($value), true));
         }
         if ($fields[$name]['type'] === 'object' && !empty($fields[$name]['json'])) {
+            if (!empty($fields[$name]['keep_empty_map']) && !(array) $value) { return true; }
             return Kind::canonicalJson($stored) === Kind::canonicalJson($value instanceof \stdClass || is_array($value) ? $value : null);
         }
         if ($fields[$name]['type'] === 'object') {

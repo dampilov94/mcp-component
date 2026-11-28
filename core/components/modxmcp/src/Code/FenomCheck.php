@@ -31,11 +31,7 @@ final class FenomCheck {
         if ($this->tried) { return $this->fenom; }
         $this->tried = true;
         try {
-            $service = $this->modx->getService('pdoTools');
-            if (!is_object($service)) {
-                $core = $this->modx->getOption('pdotools.core_path', null, rtrim((string) $this->modx->getOption('core_path'), '/\\') . '/components/pdotools/');
-                $service = $this->modx->getService('pdoTools', 'pdoTools', rtrim($core, '/\\') . '/model/pdotools/');
-            }
+            $service = Fenom::service($this->modx);
             if (is_object($service) && method_exists($service, 'getFenom')) {
                 $fenom = $service->getFenom();
                 if (is_object($fenom) && method_exists($fenom, 'getRawTemplate')) { $this->fenom = $fenom; }

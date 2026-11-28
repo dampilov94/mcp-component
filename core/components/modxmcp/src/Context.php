@@ -43,6 +43,9 @@ final class Context {
      */
     public $outsideChangeIsManagers = false;
 
+    /** @var string|null After-only event whose target has no earlier journal snapshot. */
+    public $managerEvent = null;
+
     /** @var string[] Warnings returned in meta.warnings. */
     public $warnings = array();
 

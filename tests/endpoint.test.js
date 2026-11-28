@@ -129,7 +129,9 @@ test("kernel: wire protocol", { skip: available ? false : "PHP with pdo_sqlite i
     assert.equal(full.tools.find((item) => item.name === "modx_delete").effect.destructive, true);
     assert.deepEqual(result.token, { label: "reader", scope: "read", plan_only: false });
     assert.equal(meta.manifest, result.hash);
-    assert.deepEqual(result.tools[1].inputSchema, { type: "object", properties: {}, additionalProperties: false });
+    assert.equal(result.tools[1].inputSchema.type, "object");
+    assert.equal(result.tools[1].inputSchema.additionalProperties, false);
+    assert.equal(result.tools[1].inputSchema.properties.manager_changes_since.type, "integer");
     assert.ok(result.error_codes.includes("revision_conflict"));
   });
 
@@ -253,6 +255,7 @@ test("kernel: wire protocol", { skip: available ? false : "PHP with pdo_sqlite i
     const forced = await call(admin, "update", { kind: "resource", id: page.body.result.id, fields: { longtitle: "x" }, force: true });
     assert.equal(forced.status, 200);
     assert.equal(forced.body.meta.warnings.length, 1);
+    assert.equal(forced.body.meta.new_log_errors, 0);
   });
 
   await t.test("request and session IDs are accepted on reads and echoed", async () => {
@@ -885,6 +888,7 @@ test("browser origins receive an exact CORS preflight and still need a token", {
   assert.equal(await allowed.text(), "");
   assert.equal(allowed.headers.get("access-control-allow-origin"), origin);
   assert.equal(allowed.headers.get("access-control-allow-methods"), "POST");
+  assert.equal(allowed.headers.get("access-control-max-age"), "600");
   assert.match(allowed.headers.get("access-control-allow-headers"), /authorization/i);
   assert.match(allowed.headers.get("vary"), /Origin.*Access-Control-Request-Method/i);
   const denied = await preflight("https://unlisted.example.test");

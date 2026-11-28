@@ -62,7 +62,7 @@ final class DraftPolicy {
             if ($operation['op'] === 'create_draft') {
                 $operation['description'] = 'Create an unpublished draft of a page or miniShop2 product. Edit plain-text fields with modx_update, and stage product prices with stage_product_prices.';
             } elseif ($operation['op'] === 'list_drafts') {
-                $operation['description'] = 'List open drafts created with this token. Takes no id.';
+                $operation['description'] = 'List open drafts created with this token, including publication warnings. Takes no id.';
             }
         }
         unset($operation);

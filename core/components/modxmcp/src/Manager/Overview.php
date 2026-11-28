@@ -2,6 +2,7 @@
 namespace ModxMCP\Manager;
 
 use ModxMCP\Kernel;
+use ModxMCP\Journal\Journal;
 
 /**
  * The overview of the component's main manager page: is it working, how many tokens are active, what happened
@@ -47,9 +48,8 @@ final class Overview {
         try {
             $history = new HistoryService($this->modx, $this->user);
             $recent = $history->changesets(array(), 5)['changesets'];
-            foreach (self::SOURCES as $source) {
-                $counts[$source] = (int) $history->changesets(array('source' => $source, 'since' => time() - 86400), 1)['total'];
-            }
+            $recentCounts = (new Journal($this->modx))->countsBySource(time() - 86400);
+            $counts = array_replace($counts, array_intersect_key($recentCounts, $counts));
         } catch (\Throwable $e) {
             // File-only deployment without the journal tables: an empty list.
             $this->modx->log(\modX::LOG_LEVEL_ERROR, '[modxmcp] Overview, history: ' . $e->getMessage());

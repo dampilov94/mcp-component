@@ -19,7 +19,7 @@ if ($method === 'POST' && strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] 
 }
 
 $allowed = false;
-$fields = null;
+$preview = null;
 if ($method === 'GET' || $token !== null) {
     $bufferLevel = ob_get_level();
     ob_start();
@@ -32,7 +32,7 @@ if ($method === 'GET' || $token !== null) {
         $corePath = $modx->getOption('modxmcp.core_path', null, $modx->getOption('core_path') . 'components/modxmcp/');
         require_once rtrim($corePath, '/\\') . '/src/autoload.php';
         $allowed = (bool) $modx->getOption('modxmcp.enabled', null, true) && \ModxMCP\Draft\DraftPreview::isHttps($modx, $_SERVER);
-        if ($allowed && $method === 'POST') { $fields = (new \ModxMCP\Draft\DraftPreview($modx))->redeem($token); }
+        if ($allowed && $method === 'POST') { $preview = (new \ModxMCP\Draft\DraftPreview($modx))->redeemDetails($token); }
     } catch (Throwable $e) {
         $allowed = false;
     } finally {
@@ -42,11 +42,11 @@ if ($method === 'GET' || $token !== null) {
 
 if (!$allowed || $method === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
-    if (!$allowed || $fields === null) {
+    if (!$allowed || $preview === null) {
         http_response_code(404);
         echo '{"error":"preview_unavailable"}';
     } else {
-        echo json_encode(array('fields' => $fields), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        echo json_encode($preview, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
     return;
 }
@@ -121,7 +121,12 @@ section p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
             row.appendChild(value);
             fields.appendChild(row);
         });
-        status.textContent = ru ? 'Изменённые текстовые поля' : 'Changed text fields';
+        if (data.partial === true) {
+            status.textContent = ru ? 'Неполный предпросмотр. Показаны только изменённые поля без разметки.'
+                : 'Partial preview. Only changed plain-text fields are shown.';
+        } else {
+            status.textContent = ru ? 'Изменённые текстовые поля' : 'Changed text fields';
+        }
     }).catch(failed);
 })();
 </script>

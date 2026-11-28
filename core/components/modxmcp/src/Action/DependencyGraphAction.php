@@ -20,7 +20,9 @@ final class DependencyGraphAction extends Action {
             'direction' => Schema::str('out, in or both (default; also fallback for unknown values).'),
             'include_resources' => Schema::bool('Default false; only resources linked from elements are added.'),
             'max_nodes' => Schema::int('Default 1500; clamped to at least 10, no legacy upper limit.'),
-            'verify_orphans' => Schema::bool('Default true for sites with at most 5000 resources.'),
+            'verify_orphans' => Schema::bool('Check orphan candidates against page content and stored TV values. Automatic up to '
+                . GraphBuilder::ORPHAN_AUTO_RESOURCES . ' non-trashed resources. Explicit true scans at most ' . GraphBuilder::ORPHAN_MAX_RESOURCES
+                . ' resources and ' . GraphBuilder::ORPHAN_MAX_TV_VALUES . ' TV values.'),
         ));
     }
     public function outputSchema() {

@@ -27,6 +27,7 @@
 #mcpt .k-scope { display:inline-block; font-size:11px; font-weight:600; padding:1px 7px; border-radius:9px; background:#eef2f7; }
 #mcpt .k-scope-read { background:#e8eef6; color:#475569; }
 #mcpt .k-scope-content { background:#e3f6e8; color:#166534; }
+#mcpt .k-scope-draft_only { background:#f2e8ff; color:#6b21a8; }
 #mcpt .k-scope-develop { background:#e0ecff; color:#1d4ed8; }
 #mcpt .k-scope-admin { background:#fee2e2; color:#b91c1c; }
 

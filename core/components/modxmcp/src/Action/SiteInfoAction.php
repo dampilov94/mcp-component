@@ -2,7 +2,9 @@
 namespace ModxMCP\Action;
 
 use ModxMCP\Context;
+use ModxMCP\DbException;
 use ModxMCP\Draft\DraftPolicy;
+use ModxMCP\Journal\Visibility;
 use ModxMCP\Kernel;
 use ModxMCP\Schema;
 
@@ -12,7 +14,13 @@ final class SiteInfoAction extends Action {
 
     public function description() {
         return 'Site overview with MODX versions, object counts, contexts and installed integrations. '
+            . 'Where history is available, recent manager changes default to the last 24 hours. '
             . 'PHP version, database details, paths and user count are omitted for draft-only tokens.';
+    }
+
+    public function inputSchema() {
+        return Schema::obj(array('manager_changes_since' => Schema::int('Unix timestamp to count visible manager changes from. Default: 24 hours ago.',
+            array('minimum' => 0))));
     }
 
     public function outputSchema() {
@@ -27,6 +35,8 @@ final class SiteInfoAction extends Action {
             'counts'          => Schema::obj(array(), array(), true),
             'contexts'        => Schema::arr(Schema::obj(array(), array(), true)),
             'integrations'    => Schema::arr(Schema::obj(array(), array(), true)),
+            'recent_manager_changes' => Schema::int(),
+            'manager_changes_since' => Schema::int(),
         ), array('modxmcp_version', 'counts', 'contexts'), true);
     }
 
@@ -84,6 +94,17 @@ final class SiteInfoAction extends Action {
                 'assets' => (string) $modx->getOption('assets_path'),
             );
             $result['counts']['users'] = $count('modUser');
+        }
+        if ($context->actions->blockReason($context->actions->get('history'), $context) === null) {
+            $since = $args['manager_changes_since'] ?? (time() - 86400);
+            try {
+                $result['recent_manager_changes'] = $context->journal()->countChangesets(array(
+                    'source' => 'manager', 'since' => $since, 'hidden_kinds' => Visibility::hiddenKinds($context),
+                ));
+                $result['manager_changes_since'] = $since;
+            } catch (DbException $e) {
+                $context->warnings[] = 'Manager activity is unavailable in the change journal.';
+            }
         }
         return $result;
     }
