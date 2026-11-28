@@ -984,7 +984,17 @@ check('bulk reorder: menu order follows ids', $site->row('modResource', $news['i
 $bulkRefreshes = $bulkCache->refreshes;
 $e = throws('bulk: a missing id stops everything', ApiException::class, function () use ($call, $editor, $news) { $call($editor, 'bulk_resources', array('operation' => 'unpublish', 'ids' => array($news['id'], 999))); });
 check('bulk: nothing changed after the failure', $e && $e->errorCode === 'not_found' && $site->row('modResource', $news['id'])['published'] === '1');
-check('bulk: failure after a deferred processor refreshes once after rollback', $bulkCache->refreshes === $bulkRefreshes + 1);
+check('bulk: a missing resource is rejected before the cache is affected', $bulkCache->refreshes === $bulkRefreshes);
+$site->failProcessor = 'resource/update';
+try {
+    throws('bulk: native failure after saving a resource', RuntimeException::class, function () use ($call, $editor, $news) {
+        $call($editor, 'bulk_resources', array('operation' => 'unpublish', 'ids' => array($news['id'])));
+    });
+} finally {
+    $site->failProcessor = null;
+}
+check('bulk: native processor failure restores the resource and refreshes once',
+    $site->row('modResource', $news['id'])['published'] === '1' && $bulkCache->refreshes === $bulkRefreshes + 1);
 $bulkRefreshes = $bulkCache->refreshes;
 $site->options['syncsite_default'] = true;
 $binned = $call($editor, 'bulk_resources', array('operation' => 'delete', 'ids' => array($news['id'], $about['id'])));

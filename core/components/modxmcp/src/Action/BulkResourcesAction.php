@@ -134,7 +134,7 @@ final class BulkResourcesAction extends WriteAction {
                 // A selected ancestor can already have performed the transition on this resource.
                 if ((bool) $object->get('deleted') === ($operation === 'delete')) { continue; }
                 $cache = $tx->processorCacheOptions($kind, $object, $operation);
-                Objects::process($modx, 'resource/' . $operation, array('id' => $id) + $cache);
+                Objects::process($context->modx, 'resource/' . $operation, array('id' => $id) + $cache);
             }
             return array('result' => array(), 'summary' => "{$operation} " . count($ids) . ' resources');
         }, $dry);
