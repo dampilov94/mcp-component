@@ -29,9 +29,9 @@ final class LineEdit {
 
     /**
      * Apply edits. Lines are 1-based and inclusive, and every edit refers to the ORIGINAL
-     * content. Each edit: start_line, end_line? (default start_line), replacement? ("" deletes
-     * the lines), expect? (current text of the lines: verified at the stated position, else
-     * relocated to its single match elsewhere; a mismatch aborts the whole call).
+     * content. Each edit has start_line, optional end_line and optional replacement ("" deletes
+     * the lines). If expect is given, the range must have the same length or omit end_line to
+     * infer that length. The text is verified at the stated position or relocated to its single match.
      * An insert is an empty range: end_line = start_line - 1 inserts before start_line.
      *
      * @return array [new content, lines before, lines after]
@@ -44,14 +44,14 @@ final class LineEdit {
         foreach ($edits as $index => $edit) {
             $number = $index + 1;
             $start = (int) $edit['start_line'];
-            $end = isset($edit['end_line']) ? (int) $edit['end_line'] : $start;
+            $end = isset($edit['end_line']) ? (int) $edit['end_line'] : null;
             $insert = $end === $start - 1;
             $replacement = isset($edit['replacement']) ? (string) $edit['replacement'] : '';
             if ($insert) {
                 if ($start < 1 || $start > $total + 1) {
                     throw new ApiException('validation_failed', "edit #{$number}: insert position {$start} is out of range (1.." . ($total + 1) . ').');
                 }
-            } elseif ($end < $start) {
+            } elseif ($end !== null && $end < $start) {
                 throw new ApiException('validation_failed', "edit #{$number}: end_line is before start_line.");
             } else {
                 list($start, $end) = self::locate($lines, $start, $end, array_key_exists('expect', $edit) ? (string) $edit['expect'] : null, $number);
@@ -90,6 +90,7 @@ final class LineEdit {
     private static function locate(array $lines, $start, $end, $expect, $number) {
         $total = count($lines);
         if ($expect === null) {
+            $end = $end ?? $start;
             if ($start < 1 || $end > $total) {
                 throw new ApiException('validation_failed', "edit #{$number}: lines {$start}-{$end} are out of range (1..{$total}).");
             }
@@ -97,6 +98,9 @@ final class LineEdit {
         }
         $expected = explode("\n", str_replace("\r\n", "\n", $expect));
         $length = count($expected);
+        if ($end !== null && $end - $start + 1 !== $length) {
+            throw new ApiException('validation_failed', "edit #{$number}: the explicit line range must have the same number of lines as expect.");
+        }
         if ($start >= 1 && $start + $length - 1 <= $total && array_slice($lines, $start - 1, $length) === $expected) {
             return array($start, $start + $length - 1);
         }

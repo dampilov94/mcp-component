@@ -194,6 +194,9 @@ check('edit: replace and insert against the original', $edited === "one\nTWO\n2b
 check('edit: delete lines', LineEdit::apply($code, array(array('start_line' => 2, 'end_line' => 3)))[0] === "one\nfour");
 check('edit: CRLF is kept', LineEdit::apply("a\r\nb\r\nc", array(array('start_line' => 2, 'replacement' => 'B')))[0] === "a\r\nB\r\nc");
 check('edit: expect relocates a drifted range', LineEdit::apply($code, array(array('start_line' => 1, 'expect' => 'three', 'replacement' => '3')))[0] === "one\ntwo\n3\nfour");
+check('edit: omitted end infers a multiline range from expect', LineEdit::apply($code, array(array('start_line' => 1, 'expect' => "two\r\nthree", 'replacement' => '23')))[0] === "one\n23\nfour");
+check('edit: an explicit matching range may relocate', LineEdit::apply($code, array(array('start_line' => 1, 'end_line' => 2, 'expect' => "two\r\nthree")))[0] === "one\nfour");
+check('edit: insert ignores expect', LineEdit::apply($code, array(array('start_line' => 1, 'end_line' => 0, 'expect' => "different\ntext", 'replacement' => 'zero')))[0] === "zero\n" . $code);
 $e = throws('edit: expect not found', ApiException::class, function () use ($code) { LineEdit::apply($code, array(array('start_line' => 2, 'expect' => 'zzz'))); });
 check('edit: stale expect is a revision conflict', $e && $e->errorCode === 'revision_conflict');
 throws('edit: ambiguous expect', ApiException::class, function () { LineEdit::apply("x\ny\nx", array(array('start_line' => 2, 'expect' => 'x'))); });
@@ -346,6 +349,11 @@ check('view_code: numbered range', $view['numbered'] === "2\tTitle" && $view['to
 $edit = $call($dev, 'edit_code', array('kind' => 'chunk', 'id' => 1, 'expected_revision' => $view['revision'],
     'edits' => array(array('start_line' => 2, 'replacement' => 'New title', 'expect' => 'Title'))));
 check('edit_code: applies', $edit['changed'] === array('content') && $edit['total_lines_after'] === 3 && $call($dev, 'get', array('kind' => 'chunk', 'id' => 1))['fields']['content'] === "<h1>\nNew title\n</h1>");
+$e = throws('edit_code: preview refuses a one-line range with multiline expect', ApiException::class, function () use ($call, $dev) {
+    $call($dev, 'edit_code', array('kind' => 'chunk', 'id' => 1, 'dry_run' => true,
+        'edits' => array(array('start_line' => 1, 'end_line' => 1, 'expect' => "<h1>\r\nNew title", 'replacement' => 'short'))));
+});
+check('edit_code: explicit expect line-count error is validation_failed', $e && $e->errorCode === 'validation_failed' && strpos($e->getMessage(), 'same number of lines') !== false);
 throws('edit_code: kind without code', ApiException::class, function () use ($call, $dev) { $call($dev, 'edit_code', array('kind' => 'tv', 'id' => 1, 'edits' => array(array('start_line' => 1)))); });
 
 $snippet = $call($dev, 'create', array('kind' => 'snippet', 'fields' => array('name' => 'year', 'content' => "return date('Y');")));
@@ -2072,6 +2080,11 @@ $e3 = $call($editor, 'edit_file', array('source' => 1, 'path' => 'lines/a.txt', 
 check('edit_file: expect relocates a stale line number', file_get_contents($media . '/lines/a.txt') === "x\n\ngamma\ntail\n" ? false : file_get_contents($media . '/lines/a.txt') === "бета и ещё\n\nx\ntail\n");
 $e = throws('edit_file: expect that matches nowhere', ApiException::class, function () use ($call, $editor) { $call($editor, 'edit_file', array('source' => 1, 'path' => 'lines/a.txt', 'edits' => array(array('start_line' => 1, 'replacement' => 'y', 'expect' => 'нет такой')))); });
 check('edit_file: failed expect is a conflict and changes nothing', $e && $e->errorCode === 'revision_conflict' && file_get_contents($media . '/lines/a.txt') === "бета и ещё\n\nx\ntail\n");
+$e = throws('edit_file: two-line deletion with one expected line is refused before matching', ApiException::class, function () use ($call, $editor) {
+    $call($editor, 'edit_file', array('source' => 1, 'path' => 'lines/a.txt', 'edits' => array(array('start_line' => 2, 'end_line' => 3, 'expect' => 'Not in the file'))));
+});
+check('edit_file: explicit expect line-count mismatch is validation_failed and keeps all bytes', $e && $e->errorCode === 'validation_failed'
+    && file_get_contents($media . '/lines/a.txt') === "бета и ещё\n\nx\ntail\n");
 throws('edit_file: lines out of range', ApiException::class, function () use ($call, $editor) { $call($editor, 'edit_file', array('source' => 1, 'path' => 'lines/a.txt', 'edits' => array(array('start_line' => 9, 'replacement' => 'z')))); });
 $e = throws('edit_file: stale revision', ApiException::class, function () use ($call, $editor, $flRead) { $call($editor, 'edit_file', array('source' => 1, 'path' => 'lines/a.txt', 'expected_revision' => $flRead['revision'], 'edits' => array(array('start_line' => 1, 'replacement' => 'q')))); });
 check('edit_file: stale revision is a conflict', $e && $e->errorCode === 'revision_conflict' && isset($e->details['current_revision']));

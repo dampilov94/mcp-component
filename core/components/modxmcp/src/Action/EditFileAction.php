@@ -27,9 +27,9 @@ final class EditFileAction extends FileWriteAction {
     public function inputSchema() {
         $edit = Schema::obj(array(
             'start_line'  => Schema::int(null, array('minimum' => 1)),
-            'end_line'    => Schema::int('Last line to replace; default start_line. Use start_line - 1 to insert before start_line without replacing anything.', array('minimum' => 0)),
+            'end_line'    => Schema::int('Last line to replace. If omitted, use the length of expect or one line without expect. Use start_line - 1 to insert before start_line.', array('minimum' => 0)),
             'replacement' => Schema::str('New text for the range; empty deletes the lines.'),
-            'expect'      => Schema::str('Current text of the lines being replaced; not used for an insert.'),
+            'expect'      => Schema::str('Current text of the lines being replaced. Its line count must match any explicit replacement range. Ignored for inserts.'),
         ), array('start_line'));
         return Schema::obj(array(
             'source'    => Schema::int('Media source id.', array('minimum' => 1)),

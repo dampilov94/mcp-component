@@ -331,6 +331,8 @@ After alpha3:
 - Track VirtualPage handler body references, protect ClientConfig tables and accept
   explicit projection aliases in read-only SQL.
 - Show draft share eligibility, trusted proxies and pdoTools/Fenom status in the manager.
+- Refuse line edits when an explicit range and its expected text cover different numbers
+  of lines.
 
 Stage 7 — manager:
 

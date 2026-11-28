@@ -244,6 +244,8 @@ scenarios it can carry out.
   Every edit refers to the original lines. An insertion at the start of a replaced range
   appears before the replacement. Insertions at the same position appear in request order.
   Insertions inside a replaced or deleted range are rejected.
+  For both code and file edits, `expect` must cover the entire range when `end_line` is
+  supplied. If you omit `end_line`, the number of lines in `expect` sets the length.
 - `modx_delete {kind, id|name, expected_revision?}`
 - `modx_duplicate {kind, id|name, new_name?, fields?}` — a copy with its writable
   relations. A page copy is unpublished and has no children.
