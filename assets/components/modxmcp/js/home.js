@@ -263,6 +263,7 @@ Ext.onReady(function () {
                 editDraft.title = dt('edit_draft');
                 editDraft.setAttribute('aria-label', dt('edit_draft'));
                 add(page, editPage, document.createTextNode(' '), editDraft);
+                if (draft.published_or_scheduled) { add(page, el('div', 'd-warn', dt('publication_warning'))); }
                 if (draft.original_changed) { add(page, el('div', 'd-warn', dt('changed_warning', { fields: (draft.original_changed_fields || []).join(', ') }))); }
                 var created = el('td', '', fmtTime(draft.created_at) + ' · ' + dt('by') + ' ' + draft.author);
                 var actions = el('td', 'd-actions');

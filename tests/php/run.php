@@ -11675,6 +11675,7 @@ check('help and the audit prompt mention the rename', strpos(file_get_contents($
 
 require __DIR__ . '/StaticFileReview.php';
 require __DIR__ . '/ResourceWritePreflight.php';
+require __DIR__ . '/DraftPreviewWarnings.php';
 
 echo $failures ? "{$failures} of {$checks} PHP checks failed.\n" : "PHP: {$checks} checks passed.\n";
 exit($failures ? 1 : 0);

@@ -162,7 +162,7 @@ final class ResourceKind extends Kind {
                 'read_only' => false, 'needs_object' => true, 'check_open' => false, 'plan' => 'planDiscardDraft', 'handler' => 'opDiscardDraft',
                 'input' => Schema::obj(array('confirm' => $confirm))),
             'list_drafts' => array(
-                'description' => 'Every open draft: original id and title, draft id, created_at, author, preview_url and original_changed. Takes no id.',
+                'description' => 'Every open draft with its original, author, timestamps and preview URL. Flags changes to the original and whether the draft is published or scheduled. Takes no id.',
                 'read_only' => true, 'needs_object' => false, 'input' => Schema::obj(), 'handler' => 'opListDrafts'),
             'list_gallery' => array(
                 'description' => 'List a miniShop2 product’s root gallery images in rank and ID order. Returns total and images with stored URLs and available thumbnails.',

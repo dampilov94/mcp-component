@@ -287,6 +287,7 @@ final class Drafts {
                 'created_at' => $link['created_at'], 'time' => date('c', $link['created_at']),
                 'author' => $authors->name(array('source' => $link['user_id'] !== null ? 'manager' : 'mcp', 'token_id' => $link['token_id'], 'user_id' => $link['user_id'])),
                 'preview_url' => $product ? '' : self::previewUrl($modx, $link['draft_id']),
+                'published_or_scheduled' => $link['published_or_scheduled'],
                 'original_changed' => $changed, 'original_changed_fields' => $names,
             ) + ($product ? array('product_draft' => true) : array());
         }

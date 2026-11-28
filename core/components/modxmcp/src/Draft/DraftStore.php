@@ -90,7 +90,11 @@ final class DraftStore {
     /** One eligible draft per original, oldest first. Ownership limits the result, never the choice of open draft. */
     public function all($tokenId = null) {
         $rows = $this->draftRows();
-        return array_map(array(self::class, 'row'), $this->openRows($rows, $this->trashStates($rows), $tokenId));
+        $publication = array();
+        $open = $this->openRows($rows, $this->trashStates($rows, $publication), $tokenId);
+        return array_map(static function ($row) use ($publication) {
+            return self::row($row) + array('published_or_scheduled' => $publication[(int) $row['draft_id']]);
+        }, $open);
     }
 
     private function openRows(array $rows, array $deleted, $tokenId = null) {
@@ -164,17 +168,20 @@ final class DraftStore {
         return $drafts + $originals;
     }
 
-    private function trashStates(array $rows): array {
+    private function trashStates(array $rows, ?array &$publication = null): array {
         $related = array_unique(array_merge(array_column($rows, 'draft_id'), array_column($rows, 'original_id')));
         $deleted = array();
+        $columns = $publication === null ? array('id', 'deleted') : array('id', 'deleted', 'published', 'pub_date', 'unpub_date');
         foreach (array_chunk($related, 200) as $page) {
             $query = $this->modx->newQuery('modResource', array('id:IN' => $page));
-            $query->select(array('id', 'deleted'));
+            $query->select($columns);
             if (!$query->prepare() || !$query->stmt->execute()) {
                 throw new \RuntimeException('Cannot inspect draft resource state.');
             }
             while ($row = $query->stmt->fetch(\PDO::FETCH_ASSOC)) {
-                $deleted[(int) $row['id']] = (bool) $row['deleted'];
+                $id = (int) $row['id'];
+                $deleted[$id] = (bool) $row['deleted'];
+                if ($publication !== null) { $publication[$id] = Drafts::isPublishedOrScheduled($row); }
             }
         }
         return $deleted;

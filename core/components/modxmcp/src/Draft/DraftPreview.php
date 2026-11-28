@@ -38,6 +38,10 @@ final class DraftPreview {
     }
 
     public function redeem($token, $now = null) {
+        return $this->redeemDetails($token, $now)['fields'] ?? null;
+    }
+
+    public function redeemDetails($token, $now = null) {
         $now = $now ?? time();
         if (!is_string($token) || !preg_match('/^v1\.([1-9][0-9]{0,9})\.([1-9][0-9]{0,9})\.([1-9][0-9]{0,9})\.([a-f0-9]{64})\.([a-f0-9]{64})$/D', $token, $parts)) {
             return null;
@@ -47,7 +51,8 @@ final class DraftPreview {
         $key = $this->keys->read();
         if ($key === null || !hash_equals(hash_hmac('sha256', substr($token, 0, -65), $key), $signature)) { return null; }
         $data = $this->load((int) $draftId);
-        return $data !== null && $data['link_id'] === (int) $linkId && hash_equals($data['digest'], $digest) ? $data['fields'] : null;
+        if ($data === null || $data['link_id'] !== (int) $linkId || !hash_equals($data['digest'], $digest)) { return null; }
+        return array('fields' => $data['fields'], 'partial' => $data['partial']);
     }
 
     private function load($draftId) {
@@ -61,14 +66,17 @@ final class DraftPreview {
         }
         $base = $link['base_state']['fields'];
         $fields = array();
+        $partial = false;
         foreach (DraftPolicy::FIELDS as $field) {
             $value = (string) $draft->get($field);
-            if (array_key_exists($field, $base) && $value !== (string) $base[$field] && DraftPolicy::isPlainText($value)) { $fields[$field] = $value; }
+            if (!array_key_exists($field, $base) || $value === (string) $base[$field]) { continue; }
+            if (DraftPolicy::isPlainText($value)) { $fields[$field] = $value; }
+            else { $partial = true; }
         }
         if (!$fields) { return null; }
         $row = $draft->toArray('', true);
         ksort($row, SORT_STRING);
         $digest = hash('sha256', json_encode(array($fields, $row), JSON_THROW_ON_ERROR));
-        return array('link_id' => $link['id'], 'fields' => $fields, 'digest' => $digest);
+        return array('link_id' => $link['id'], 'fields' => $fields, 'partial' => $partial, 'digest' => $digest);
     }
 }
