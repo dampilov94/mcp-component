@@ -8,8 +8,8 @@ use ModxMCP\Kind\KindRegistry;
 final class GraphBuilder {
     private $modx;
     private $kinds;
-    /** @var array|null [pdoTools treats texts as Fenom, the syntax pattern]; read once */
-    private $fenom = null;
+    /** @var array Syntax pattern or false by source kind; read once per kind. */
+    private $fenom = array();
 
     public function __construct(\modX $modx) {
         $this->modx = $modx;
@@ -117,8 +117,7 @@ final class GraphBuilder {
                 // Static elements: read the file directly. (getContent() would re-save a stale
                 // element as a side effect — this action must stay read-only.)
                 $raw = $this->readCode($o, $type, $m['content']);
-                $refs = array_merge($this->scanModxTags($raw), $this->scanPhpElementCalls($raw));
-                if ($type === 'chunk' || $type === 'template') { $refs = $this->withFenom($refs, $raw); }
+                $refs = $this->sourceReferences($raw, $type, true);
                 // An element's DEFAULT properties are a first-class wiring mechanism: miniShop2's
                 // msProducts points &tpl at tpl.msProducts.row there, not in any content. Without
                 // this, those chunks look like orphans and the snippet→chunk link is invisible.
@@ -521,13 +520,12 @@ final class GraphBuilder {
 
     /**
      * Ids of the resources a source string links to with [[~id]] tags (nested tags included), in order of
-     * appearance, without repeats. Uses the graph's own tag parser.
+     * appearance, without repeats. Include Fenom links when enabled for the source kind.
      * @return int[]
      */
-    public function linkTargets($content, $fenom = true) {
+    public function linkTargets($content, $fenom = true, $kind = 'chunk') {
         $ids = array();
-        $refs = $this->scanModxTags($content);
-        if ($fenom) { $refs = $this->withFenom($refs, $content); }
+        $refs = $this->sourceReferences($content, $fenom ? $kind : '');
         foreach ($refs as $ref) {
             if ($ref['kind'] === 'resource') { $ids[(int) $ref['name']] = true; }
         }
@@ -535,14 +533,17 @@ final class GraphBuilder {
     }
 
     /**
-     * Add the references of a Fenom text to those found already. Only a text that pdoTools would treat as Fenom is read this way;
-     * a call that Fenom makes (`{$_modx->getChunk('x')}`) replaces the same one found as plain PHP, so it is one reference.
+     * Find MODX tags and optional PHP and Fenom references. A Fenom call (`{$_modx->getChunk('x')}`) replaces the same one
+     * found by the plain PHP heuristic. That heuristic also ignores comments and literal blocks in active Fenom text.
      */
-    private function withFenom(array $refs, $content) {
-        if ($this->fenom === null) {
-            $this->fenom = Fenom::active($this->modx) ? array(true, Fenom::syntaxOf($this->modx)) : array(false, Fenom::SYNTAX);
+    private function sourceReferences($content, $kind, $php = false) {
+        if (!isset($this->fenom[$kind])) {
+            $this->fenom[$kind] = Fenom::active($this->modx, $kind) ? Fenom::syntaxOf($this->modx) : false;
         }
-        if (!$this->fenom[0] || !is_string($content) || !Fenom::looksLike($content, $this->fenom[1], true)) { return $refs; }
+        $fenom = $this->fenom[$kind] !== false && Fenom::looksLike($content, $this->fenom[$kind]);
+        $refs = $this->scanModxTags($content);
+        if ($php) { $refs = array_merge($refs, $this->scanPhpElementCalls($fenom ? Fenom::withoutIgnored($content) : $content)); }
+        if (!$fenom) { return $refs; }
         $found = array();
         foreach (Fenom::references($content) as $ref) {
             $found[$ref['kind'] . '|' . $ref['name']] = true;

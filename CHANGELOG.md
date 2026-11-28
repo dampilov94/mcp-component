@@ -320,6 +320,8 @@ After alpha3:
   when a subject changes during confirmation, including when `force` is set.
 - Reserve the packaged modxMCP recorder plugin's name and protect its code, metadata and
   event bindings from the API's element operations and explicit undo.
+- Match pdoTools' chunk and page modes when checking Fenom syntax and references.
+  Ordinary templates can contain inline JavaScript when page-wide Fenom is off.
 
 Stage 7 — manager:
 

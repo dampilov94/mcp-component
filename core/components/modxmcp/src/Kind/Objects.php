@@ -209,7 +209,7 @@ final class Objects {
             $error = PhpLint::check($code);
             $label = 'PHP';
         } else {
-            $error = (new FenomCheck($context->modx))->check($code, $kind->name());
+            $error = (new FenomCheck($context->modx))->check($code, $kind->name(), $kind->name());
             $label = 'Fenom';
         }
         if ($error === null) { return; }

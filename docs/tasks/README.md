@@ -119,6 +119,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 81 | [Enforce kind visibility in the journal](81-history-kind-visibility.md) | `task/81-history-kind-visibility` | merged |
 | 82 | [Recheck the entire undo under its write locks](82-undo-locked-preflight.md) | `task/82-undo-locked-preflight` | merged |
 | 83 | [Protect the packaged recorder plugin from API changes](83-protect-recorder-plugin.md) | `task/83-protect-recorder-plugin` | merged |
+| 84 | [Apply Fenom checks only where pdoTools parses Fenom](84-fenom-parser-modes.md) | `task/84-fenom-parser-modes` | merged |
 
 ## Doing several briefs in a row
 
@@ -185,6 +186,11 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 84 is merged locally. fordev has six runtime files from `c87ff94` and two updated
+  guides, verified over FTPS. Originals are in `.local/fordev-before-task84/`. Ordinary
+  template preview passed there, and disposable MODX 2.8.8 with pdoTools 2.13.3 covered
+  both modes and `{ignore}`. PHP 7.4.33 passed 5811 checks in WSL. All 43 Node tests passed
+  with PHP 7.4 and SQLite on Windows after the initial WSL startup timeout.
 - Task 83 is merged locally. fordev has the 14 runtime files from `8793930` and the
   updated guide, verified over FTPS. Originals are in `.local/fordev-before-task83/`.
   Recorder reads and update preview refusal passed on fordev, along with creation,

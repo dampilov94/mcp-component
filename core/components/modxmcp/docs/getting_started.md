@@ -254,9 +254,9 @@ Rules that keep a live site safe:
   save would overwrite your change. Ask them to close it; `force: true` writes anyway.
 - **PHP and Fenom are checked before they are saved.** A snippet or plugin with a syntax error
   is refused with `lint_failed` and the line number; nothing is written. On a site with
-  pdoTools, a chunk or template that pdoTools would treat as Fenom is compiled with the site's
-  own Fenom and refused the same way; without pdoTools, or with Fenom switched off for chunks
-  (`pdotools_fenom_default`), there is no check.
+  pdoTools, a chunk with Fenom syntax is compiled using the site's own Fenom when
+  `pdotools_fenom_default` is on. Templates are checked when page-wide Fenom
+  (`pdotools_fenom_parser`) is also on.
 - A write returns `changeset_id`, the new `revision`, the list of `changed` fields and
   `reversible`. Keep the revision for your next write to the same object.
 - If a write times out, do not repeat it with new arguments. Check
@@ -372,9 +372,9 @@ newly protected key can prevent restoration. Create and manage definitions in Cl
   (a `[[~id]]` to a missing page is an error, to a deleted or unpublished one a warning),
   `missing_element`, `unused_element`, `static_file_missing`, `duplicate_alias`, `php_syntax`,
   `missing_template`, `static_outside_roots` (a static element whose file is outside the folders of
-  `modxmcp.static_roots`; the tools do not read such a file), `fenom_syntax` (a chunk or template whose Fenom does not compile; needs
-  pdoTools). With pdoTools, Fenom calls (`{include 'chunk'}`, `{'chunk' | chunk}`,
-  `{$_modx->runSnippet('name')}`, `makeUrl`) count as references in chunks and templates. `summary` gives the real `count` per check even when `limit` (default 50)
+  `modxmcp.static_roots`; the tools do not read such a file) and `fenom_syntax` (a chunk or
+  template whose active Fenom does not compile). Fenom reference checks use the pdoTools
+  settings for chunks, templates and resource links. `summary` gives the real `count` per check even when `limit` (default 50)
   lists fewer; `truncated` means a scan cap was hit. Findings are candidates to look at, not
   orders; fix them one by one with the object's own tools and run the audit again.
 
