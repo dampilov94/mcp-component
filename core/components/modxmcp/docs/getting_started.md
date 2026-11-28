@@ -76,6 +76,8 @@ Use the plugin and property-set kinds to change ordinary plugins and their links
   whole branch back.
 - `modx_bulk_resources {operation, ids}` changes several resources as one changeset:
   `publish`, `unpublish`, `set_template`, `move`, `reorder`, `delete`, `undelete`.
+  The API checks the whole selection under its locks before writing. Delete and
+  undelete also check manager locks on the descendants affected by the cascade.
 - Single and bulk deletion, including previews, stop if the affected branch contains
   a live draft or an original with an open draft. Apply or discard the draft before deleting.
 - New pages are created with the site's defaults; pass `published: false` to keep a page
@@ -220,6 +222,8 @@ scenarios it can carry out.
 - `modx_list_files` returns a root ID in `root` and a readable name in `label`. Pass a
   media-source root ID to `modx_edit_file`. Reads report `line_edit_max_bytes` alongside
   the file size so a client can check the size before doing a line edit.
+  The listing omits paths excluded by the read policy. A visible symbolic link shows
+  its name and type only.
 - Undo restores journaled files and the directories they need. Empty directory trees
   are reported as irreversible, and empty branches within a file tree are not restored.
   Use `dry_run` first.

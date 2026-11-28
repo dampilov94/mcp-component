@@ -1914,6 +1914,9 @@ file_put_contents($siteDir . '/core/config/config.inc.php', '<?php $database_pas
 file_put_contents($siteDir . '/core/components/demo/model/demo.class.php', '<?php class Demo {}');
 file_put_contents($siteDir . '/outside.txt', 'outside the source');
 symlink($siteDir . '/outside.txt', $media . '/escape.txt');
+symlink($media . '/style.css', $media . '/style-link.css');
+file_put_contents($media . '/.env', 'local fixture');
+symlink($media . '/.env', $media . '/hidden-link.txt');
 $site->options['base_path'] = $siteDir . '/';
 $site->options['assets_path'] = $siteDir . '/assets/';
 $site->store('sources.modMediaSource', array('id' => 1, 'name' => 'Media', 'description' => '', 'class_key' => 'sources.modFileMediaSource', 'basePath' => $media . '/'));
@@ -1924,7 +1927,13 @@ $site->store('modNamespace', array('name' => 'demo'));
 $sources = $call($actor('read'), 'list', array('kind' => 'media_source'));
 check('media sources: listed with their directory', $sources['total'] === 3 && $sources['items'][1]['base_path'] === $media . '/' && $sources['items'][0]['base_path'] === '');
 $dirList = $call($actor('read'), 'list_files', array('source' => 1));
-check('files: directory listing, directories first', array_column($dirList['entries'], 'name') === array('img', 'escape.txt', 'style.css') && $dirList['entries'][0]['type'] === 'dir' && $dirList['entries'][1]['type'] === 'link' && $dirList['writable'] === true);
+check('files: listing omits protected paths and sorts directories first', array_column($dirList['entries'], 'name') === array('img', 'style-link.css', 'style.css')
+    && $dirList['entries'][0]['type'] === 'dir' && $dirList['writable'] === true && $dirList['total'] === 3);
+check('files: a permitted link exposes only its own name and type', $dirList['entries'][1] === array('name' => 'style-link.css', 'type' => 'link')
+    && isset($dirList['entries'][2]['size'], $dirList['entries'][2]['modified']));
+unlink($media . '/hidden-link.txt');
+unlink($media . '/.env');
+unlink($media . '/style-link.css');
 $css = $call($actor('read'), 'read_file', array('source' => 1, 'path' => 'style.css'));
 check('files: read text with revision', $css['content'] === "body { color: red; }\n" && $css['binary'] === false && $css['truncated'] === false && strlen($css['revision']) === 64);
 $part = $call($actor('read'), 'read_file', array('source' => 1, 'path' => 'style.css', 'max_bytes' => 4));
@@ -1954,6 +1963,8 @@ check('files: spanning source is unavailable', $e && $e->errorCode === 'unavaila
 throws('files: non-local source', ApiException::class, function () use ($call, $dev) { $call($dev, 'list_files', array('source' => 3)); });
 $site->options['modxmcp.allow_root_filesystem_read'] = true;
 check('files: spanning source works when allowed', count($call($dev, 'list_files', array('source' => 2))['entries']) > 0);
+$coreList = $call($dev, 'list_files', array('source' => 2, 'path' => 'core'));
+check('files: listing the core parent does not expose restricted children', !array_intersect(array('config', 'modxmcp-data'), array_column($coreList['entries'], 'name')));
 throws('files: configuration stays closed', ApiException::class, function () use ($call, $dev) { $call($dev, 'read_file', array('source' => 2, 'path' => 'core/config/config.inc.php')); });
 throws('files: modxMCP data stays closed', ApiException::class, function () use ($call, $dev) { $call($dev, 'list_files', array('source' => 2, 'path' => 'core/modxmcp-data')); });
 throws('files: configuration cannot be written', ApiException::class, function () use ($call, $dev) { $call($dev, 'write_file', array('source' => 2, 'path' => 'core/config/x.txt', 'content' => 'x')); });
@@ -11621,6 +11632,7 @@ check('help and the audit prompt mention the rename', strpos(file_get_contents($
     && strpos(( new ModxMCP\Prompt\AuditPrompt())->messages(array(), $dev)[0]['content']['text'], 'op: "rename"') !== false);
 
 require __DIR__ . '/StaticFileReview.php';
+require __DIR__ . '/ResourceWritePreflight.php';
 
 echo $failures ? "{$failures} of {$checks} PHP checks failed.\n" : "PHP: {$checks} checks passed.\n";
 exit($failures ? 1 : 0);
