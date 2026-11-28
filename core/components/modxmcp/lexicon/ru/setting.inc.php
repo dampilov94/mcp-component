@@ -31,7 +31,7 @@ $_lang['area_modxmcp:security'] = 'modxMCP: Безопасность';
 $_lang['area_modxmcp:paths'] = 'modxMCP: Пути';
 
 $_lang['setting_modxmcp.auto_static'] = 'Авто-статика элементов';
-$_lang['setting_modxmcp.auto_static_desc'] = 'Если включено, создание/обновление через MCP переводит элементы из БД в файлы с уникальными именами внутри настроенного core_path/elements/ (штатное статическое хранение MODX, source=0). Уже статические элементы сохраняют свой путь и Media Source.';
+$_lang['setting_modxmcp.auto_static_desc'] = 'Новые чанки, сниппеты, шаблоны и плагины, созданные через MCP, сохраняются в файлы с уникальными именами в core_path/elements/, если компоненту разрешена запись в эту папку. Уже статические элементы сохраняют свой путь и источник файлов.';
 
 
 $_lang['setting_modxmcp.allow_run_processor'] = 'Разрешить run_processor';

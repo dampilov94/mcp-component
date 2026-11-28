@@ -178,6 +178,13 @@ final class Journal {
         return array('changesets' => array_map(array($this, 'changesetRow'), $rows), 'total' => $total);
     }
 
+    public function countChangesets(array $filter): int {
+        $built = $this->where($filter);
+        if ($built === null) { return 0; }
+        list($where, $params) = $built;
+        return (int) $this->run('SELECT COUNT(*) FROM ' . $this->t('changesets') . ' c WHERE ' . implode(' AND ', $where), $params)->fetchColumn();
+    }
+
     /** @return array|null [conditions, parameters]; null when the filter can match nothing */
     private function where(array $filter) {
         $where = array('1=1');

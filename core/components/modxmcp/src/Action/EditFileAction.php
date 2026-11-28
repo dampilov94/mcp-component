@@ -85,7 +85,7 @@ final class EditFileAction extends FileWriteAction {
             }
             if ($content !== $before['content']) { Snapshot::writeFile($path, $content); }
             return array('result' => array(), 'summary' => "edit file {$relative}");
-        }, $dry);
+        }, $dry, !empty($args['skip_lint']));
         if ($dry) { return $this->plan($context, $result); }
         return array(
             'root' => $root->id, 'path' => $relative, 'revision' => Snapshot::revision($subject->capture()),

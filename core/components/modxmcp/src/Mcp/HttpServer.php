@@ -105,7 +105,8 @@ final class HttpServer {
             }
         }
         return array('status' => 204, 'body' => '', 'headers' => array('Access-Control-Allow-Methods: POST',
-            'Access-Control-Allow-Headers: ' . implode(', ', self::CORS_REQUEST_HEADERS)));
+            'Access-Control-Allow-Headers: ' . implode(', ', self::CORS_REQUEST_HEADERS),
+            'Access-Control-Max-Age: 600'));
     }
 
     /** scheme://host[:port] in lower case without a default port, or null. */

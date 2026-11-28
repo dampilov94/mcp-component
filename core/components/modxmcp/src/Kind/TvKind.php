@@ -37,10 +37,10 @@ final class TvKind extends Kind {
             'rank'         => array('type' => 'integer', 'description' => 'Sort order.'),
             'locked'       => array('type' => 'boolean', 'description' => 'Locked for editing in the manager.'),
             'properties'   => self::propertiesField('Default properties of the TV.'),
-            'input_properties' => array('type' => 'object', 'json' => true,
-                'description' => 'Options of the input type as {name: value}, e.g. {"configs": "gallery"} binds a MIGX TV to its configuration. Writing replaces the map.'),
-            'output_properties' => array('type' => 'object', 'json' => true,
-                'description' => 'Options of the output type (display) as {name: value}, e.g. {"alttext": "Thumbnail"} for an image output. Writing replaces the map.'),
+            'input_properties' => array('type' => 'object', 'json' => true, 'keep_empty_map' => true,
+                'description' => 'Options of the input type as {name: value}, e.g. {"configs": "gallery"} binds a MIGX TV to its configuration. A nonempty map replaces the options. {} keeps the existing options.'),
+            'output_properties' => array('type' => 'object', 'json' => true, 'keep_empty_map' => true,
+                'description' => 'Options of the output type (display) as {name: value}, e.g. {"alttext": "Thumbnail"} for an image output. A nonempty map replaces the options. {} keeps the existing options.'),
         );
     }
 

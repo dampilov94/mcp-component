@@ -40,8 +40,17 @@ final class Fenom {
 
     /** pdoTools is installed: its model class is in the component's core directory. */
     public static function installed(\modX $modx) {
+        return is_file(self::modelPath($modx) . 'pdotools.class.php');
+    }
+
+    private static function modelPath(\modX $modx): string {
         $core = $modx->getOption('pdotools.core_path', null, rtrim((string) $modx->getOption('core_path'), '/\\') . '/components/pdotools/');
-        return is_file(rtrim($core, '/\\') . '/model/pdotools/pdotools.class.php');
+        return rtrim($core, '/\\') . '/model/pdotools/';
+    }
+
+    public static function service(\modX $modx) {
+        $service = $modx->getService('pdoTools');
+        return is_object($service) ? $service : $modx->getService('pdoTools', 'pdoTools', self::modelPath($modx));
     }
 
     /** pdoParser calls pdoTools::fenom() for pages only when its separate page switch is on. */

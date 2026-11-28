@@ -192,9 +192,12 @@ final class Transaction {
         $journal = $this->context->journal();
         $last = $journal->lastChange($subject->kindName(), $subject->key());
         $revision = Snapshot::revision($current);
-        if (!$last || $last['after_revision'] === $revision) { return; }
+        if ($last && $last['after_revision'] === $revision) { return; }
+        $baseline = $last === null;
+        if ($baseline && ($this->context->managerEvent === null || $current === null)) { return; }
         $blobs = $this->context->blobs();
-        $reversible = $last['after_revision'] === null || $blobs->has($last['after_revision']);
+        $previous = $baseline ? $revision : $last['after_revision'];
+        $reversible = !$baseline && ($previous === null || $blobs->has($previous));
         if ($current !== null && $blobs->put(Snapshot::encode($current)) === null) { $reversible = false; }
         // Only the recorder's after-only events know the author: the change was made by the person acting now.
         // A difference found before a save (or during an undo from the history page) was made earlier, by someone unknown.
@@ -203,7 +206,10 @@ final class Transaction {
                 'source' => 'manager', 'tool' => 'manager', 'user_id' => $this->context->managerUserId,
                 'summary' => "{$subject->kindName()} {$subject->key()} was changed in the manager",
             );
-            $note = '';
+            $note = $baseline ? 'Only the state after the manager event was recorded; the previous state is unknown.' : '';
+            if ($baseline) {
+                $meta['summary'] = "{$this->context->managerEvent} {$subject->kindName()} {$subject->key()} in the manager";
+            }
         } else {
             $meta = array('source' => 'external', 'tool' => '', 'summary' => "{$subject->kindName()} {$subject->key()} was changed outside the journal");
             $note = 'Detected at the next write to the object; author and exact time are unknown.';
@@ -211,8 +217,8 @@ final class Transaction {
         $journal->commit($meta, array(array(
             'kind' => $subject->kindName(), 'object_key' => $subject->key(),
             'label' => $current !== null ? $subject->label($current) : $last['label'],
-            'op' => $last['after_revision'] === null ? 'create' : ($current === null ? 'delete' : 'update'),
-            'before_revision' => $last['after_revision'], 'after_revision' => $revision,
+            'op' => $previous === null ? 'create' : ($current === null ? 'delete' : 'update'),
+            'before_revision' => $previous, 'after_revision' => $revision,
             'reversible' => $reversible,
             'note' => $note,
         )));

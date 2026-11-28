@@ -6,6 +6,11 @@ use ModxMCP\Kind\KindRegistry;
 
 /** The shared manager/API graph, preserving the legacy graph algorithm and wire format. */
 final class GraphBuilder {
+    const ORPHAN_AUTO_RESOURCES = 5000;
+    const ORPHAN_MAX_RESOURCES = 20000;
+    const ORPHAN_MAX_TV_VALUES = 50000;
+    private const ORPHAN_PAGE = 100;
+
     private $modx;
     private $kinds;
     /** @var array Syntax pattern or false by source kind; read once per kind. */
@@ -319,38 +324,40 @@ final class GraphBuilder {
         $orphans = array();
         $candidates = array();
         foreach ($nodes as $n) {
+            if (isset($n['used_by'])) { continue; }
             if ($n['in'] === 0 && ($n['type'] === 'chunk' || $n['type'] === 'snippet' || $n['type'] === 'tv')) {
-                if (isset($n['used_by'])) { continue; }   // wired via a system setting
                 $candidates[] = $n;
-            } elseif ($n['type'] === 'template' && !isset($n['used_by']) && isset($n['resources']) && $n['resources'] === 0) {
-                $orphans[] = array('type' => 'template', 'id' => $n['id'], 'name' => $n['name'], 'reason' => 'no resources use it');
+            } elseif ($n['type'] === 'template' && isset($n['resources']) && $n['resources'] === 0) {
+                $candidates[] = $n;
             }
         }
-        // A chunk pasted straight into a RESOURCE's content ([[$cta]] inside a page body) has no
-        // element referencing it and would look orphaned. Verify each candidate with ONE targeted
-        // COUNT — bounded by the number of candidates, not by site size. Auto-skipped on very
-        // large sites (where a content LIKE scan is too costly); `verify_orphans` forces it.
-        $resTotal = (int) $this->modx->getCount('modResource');
-        $verified = isset($data['verify_orphans']) ? !empty($data['verify_orphans']) : ($resTotal <= 5000);
-        foreach ($candidates as $n) {
-            if ($verified) {
-                $prefix = ($n['type'] === 'chunk') ? '[[$' : (($n['type'] === 'tv') ? '[[*' : '[[');
-                $unc    = ($n['type'] === 'chunk') ? '[[!$' : (($n['type'] === 'tv') ? '[[!*' : '[[!');
-                // The name is text, not a pattern: % and _ in it match themselves. A deleted page does not use anything.
-                $escaped = strtr($n['name'], array('\\' => '\\\\', '%' => '\\%', '_' => '\\_'));
-                $q = $this->modx->newQuery('modResource');
-                $q->where(array('deleted' => 0));
-                $q->where(array(array(
-                    'content:LIKE'    => '%' . $prefix . $escaped . '%',
-                    'OR:content:LIKE' => '%' . $unc . $escaped . '%',
-                )));
-                if ((int) $this->modx->getCount('modResource', $q) > 0) { continue; }
+        // Resources and stored TV values participate in orphan checks without becoming graph nodes.
+        $pending = array();
+        foreach ($candidates as $n) { $pending[self::orphanKey($n['type'], $n['name'])] = true; }
+        $requested = $data['verify_orphans'] ?? null;
+        $verified = false;
+        if ($requested === false) {
+            $scanNote = 'Resource content and stored TV values were skipped by request.';
+        } elseif ($requested === null && (int) $this->modx->getCount('modResource', array('deleted' => 0)) > self::ORPHAN_AUTO_RESOURCES) {
+            $scanNote = 'Resource content and stored TV values were skipped because there are more than ' . self::ORPHAN_AUTO_RESOURCES
+                . ' non-trashed resources. Pass verify_orphans:true for a bounded check.';
+        } else {
+            try {
+                $verified = $this->checkResourceUses($pending, $requested ? self::ORPHAN_MAX_RESOURCES : self::ORPHAN_AUTO_RESOURCES);
+                $scanNote = $verified ? 'Resource content and stored TV values were checked.'
+                    : 'The resource or stored TV value scan reached its limit. Some candidates may still be used inside pages.';
+            } catch (\Throwable $e) {
+                $scanNote = 'Resource content and stored TV values could not be checked completely.';
             }
+        }
+        $reasons = array('tv' => 'not attached to any template and never referenced', 'template' => 'no resources use it');
+        foreach ($candidates as $n) {
+            if (!isset($pending[self::orphanKey($n['type'], $n['name'])])) { continue; }
             $orphans[] = array(
                 'type'   => $n['type'],
                 'id'     => $n['id'],
                 'name'   => $n['name'],
-                'reason' => ($n['type'] === 'tv') ? 'not attached to any template and never referenced' : 'never referenced',
+                'reason' => $reasons[$n['type']] ?? 'never referenced',
             );
         }
         $missing = array_values($missing);
@@ -370,8 +377,7 @@ final class GraphBuilder {
             // Elements whose category matches an installed add-on namespace — vendor code, not
             // this site's own. Useful to filter out; never filtered server-side.
             'vendor'  => $vendorCount,
-            // false => orphans were NOT cross-checked against resource content, so the list may
-            // include chunks/TVs that are only used inside pages. Re-run with verify_orphans:true.
+            // false => the resource/TV scan was skipped or incomplete and page references may remain.
             'orphans_verified' => $verified,
         );
 
@@ -379,8 +385,8 @@ final class GraphBuilder {
         // tables. Say so, so nothing deletes on this list alone.
         $orphanNote = 'Orphans are CANDIDATES, not proof. Checked: element content, element default'
             . ' properties, named property sets, system settings, miniShop2 order-status e-mails,'
-            . ' template↔TV attachment' . ($verified ? ', resource content' : '') . ', MIGX configuration and VirtualPage references, Fenom calls where enabled by pdoTools'
-            . '. An add-on can still reference an element from its own tables, and dynamic names'
+            . ' template↔TV attachment, MIGX configuration and VirtualPage references, Fenom calls where enabled by pdoTools. '
+            . $scanNote . ' An add-on can still reference an element from its own tables, and dynamic names'
             . ' ($modx->getChunk($var)) are invisible. Confirm with modx_delete {dry_run:true}.';
 
         if ($format === 'summary') {
@@ -547,6 +553,69 @@ final class GraphBuilder {
         return array_keys($ids);
     }
 
+    private static function orphanKey($kind, $name): string {
+        // The former LIKE check could match case-insensitively on sites with a case-insensitive collation.
+        return $kind . ':' . mb_strtolower($name, 'UTF-8');
+    }
+
+    private function checkResourceUses(array &$pending, int $resourceLimit): bool {
+        if (!$pending) { return true; }
+        $tvLimit = self::ORPHAN_MAX_TV_VALUES;
+        $tvComplete = true;
+        $resources = $this->orphanPages('modResource', 'content', array('deleted' => 0), $resourceLimit);
+        foreach ($resources as $pages) {
+            foreach ($pages as $page) {
+                $this->markResourceUses((string) $page['content'], $pending);
+                if (!$pending) { return true; }
+            }
+            if (!$tvComplete) { continue; }
+            $values = $this->orphanPages('modTemplateVarResource', 'value', array('contentid:IN' => array_column($pages, 'id')), $tvLimit);
+            foreach ($values as $batch) {
+                foreach ($batch as $row) {
+                    $this->markResourceUses((string) $row['value'], $pending, true);
+                    if (!$pending) { return true; }
+                }
+                $tvLimit -= count($batch);
+            }
+            $tvComplete = $values->getReturn();
+        }
+        return $resources->getReturn() && $tvComplete;
+    }
+
+    /** Keyset pages with one lookahead row to tell an exact limit from a truncated scan. */
+    private function orphanPages($class, $column, array $criteria, int $remaining): \Generator {
+        $after = 0;
+        do {
+            $size = min(self::ORPHAN_PAGE, $remaining + 1);
+            $query = $this->modx->newQuery($class, $criteria + array('id:>' => $after));
+            $query->select(array('id', $column));
+            $query->sortby('id', 'ASC');
+            $query->limit($size);
+            if (!$query->prepare() || !$query->stmt->execute()) { throw new \RuntimeException('Could not read orphan reference source.'); }
+            $page = $query->stmt->fetchAll(\PDO::FETCH_ASSOC);
+            $count = count($page);
+            if ($count > $remaining) {
+                if ($remaining) { yield array_slice($page, 0, $remaining); }
+                return false;
+            }
+            if (!$count) { return true; }
+            yield $page;
+            $after = (int) end($page)['id'];
+            $remaining -= $count;
+        } while ($count === $size);
+        return true;
+    }
+
+    private function markResourceUses($text, array &$pending, bool $tv = false) {
+        foreach ($this->sourceReferences($text, 'resource') as $ref) {
+            unset($pending[self::orphanKey($ref['kind'], $ref['name'])]);
+        }
+        // modTemplateVar::renderOutput processes bindings in the stored value.
+        if ($tv && preg_match('/\A@CHUNK\s+(.+)\z/is', trim($text), $binding)) {
+            unset($pending[self::orphanKey('chunk', trim($binding[1]))]);
+        }
+    }
+
     /**
      * Find MODX tags and optional PHP and Fenom references. A Fenom call (`{$_modx->getChunk('x')}`) replaces the same one
      * found by the plain PHP heuristic. That heuristic also ignores comments and literal blocks in active Fenom text.
@@ -556,6 +625,7 @@ final class GraphBuilder {
             $this->fenom[$kind] = Fenom::active($this->modx, $kind) ? Fenom::syntaxOf($this->modx) : false;
         }
         $fenom = $this->fenom[$kind] !== false && Fenom::looksLike($content, $this->fenom[$kind]);
+        // pdoParser can run the classic MODX pass before the Fenom pass, including inside Fenom literal blocks/comments.
         $refs = $this->scanModxTags($content);
         if ($php) { $refs = array_merge($refs, $this->scanPhpElementCalls($fenom ? Fenom::withoutIgnored($content) : $content)); }
         if (!$fenom) { return $refs; }

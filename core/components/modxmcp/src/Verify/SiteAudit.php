@@ -325,9 +325,8 @@ final class SiteAudit {
             foreach ($graph['orphans'] as $row) {
                 $this->add('unused_element', 'info', $row['type'], $row['id'], $row['name'], ucfirst($row['type']) . " '{$row['name']}': {$row['reason']}.", array('reason' => $row['reason']));
             }
-            $this->notes[] = 'unused_element follows the dependency graph and lists candidates, not proof. A chunk, snippet or TV counts as used when element code, default properties, a property set, a system setting or a miniShop2 order status refers to it, or (TV) a template has it attached; chunks and TVs named in resource content count as used only when the graph verified orphans against resources'
-                . ($stats['orphans_verified'] ? ' (it did).' : ' (it did NOT on this site, which has more than 5000 resources, so some may be used only inside pages).')
-                . ' A template counts as used when a non-deleted resource uses it. Fenom calls in chunks and templates count as references when pdoTools is installed. Plugins are never reported; a name built at run time, or used by an add-on from its own tables, is invisible.';
+            $this->notes[] = 'unused_element follows the dependency graph and lists candidates, not proof. '
+                . $graph['orphans_note'] . ' A template counts as used when a non-deleted resource uses it. Plugins are never reported.';
         }
     }
 }

@@ -6,6 +6,7 @@ use ModxMCP\Auth\TokenStore;
 use ModxMCP\Mcp\HttpServer;
 use ModxMCP\Request\RequestStore;
 use ModxMCP\Request\RequestStoreException;
+use ModxMCP\Verify\LogReader;
 
 /**
  * HTTP entry point of protocol 2.
@@ -271,13 +272,23 @@ final class Kernel {
 
         $execute = function () use ($action, $actionName, $args, $context, $requestId) {
             $status = 200;
+            $logPath = null;
+            $beforeLog = null;
+            if (!$action->readOnly() && empty($args['dry_run']) && empty($context->token['plan_only'])) {
+                try {
+                    $logPath = $this->modx->getCachePath() . 'logs/error.log';
+                    $beforeLog = LogReader::position($logPath);
+                } catch (\Throwable $ignored) { $logPath = null; }
+            }
             try {
                 $result = $action->run($args, $context);
                 $body = array('ok' => true, 'result' => $result === array() ? new \stdClass() : $result);
             } catch (\Throwable $e) {
                 list($status, $body) = $this->errorBody($e, $actionName);
             }
-            $body['meta'] = $this->meta($context, $requestId);
+            $logMeta = $logPath !== null ? $this->writeLogMeta($context, $logPath, $beforeLog) : array();
+            $meta = (array) $this->meta($context, $requestId) + $logMeta;
+            $body['meta'] = $meta ? $meta : new \stdClass();
             return $this->buildFrame($status, $body);
         };
 
@@ -291,6 +302,21 @@ final class Kernel {
             return $context->requestStore()->execute($requestId, $fingerprint, $execute);
         }
         return $execute();
+    }
+
+    private function writeLogMeta(Context $context, string $path, ?array $before): array {
+        try {
+            $log = LogReader::addedSince($path, $before, (int) $this->modx->getOption('modxmcp.max_read_bytes', null, 262144));
+        } catch (\Throwable $e) {
+            return array();
+        }
+        $count = $log['returned'];
+        if ($count > 0) {
+            $context->warnings[] = "The shared MODX error log received {$count} " . ($log['truncated'] ? 'or more entries' : 'new entries') . ' during this request.';
+        }
+        $meta = array('new_log_errors' => $count);
+        if ($log['truncated']) { $meta['new_log_errors_truncated'] = true; }
+        return $meta;
     }
 
     private static function presentedToken(array $server) {

@@ -3,6 +3,25 @@ namespace ModxMCP\Verify;
 
 /** Bounded reverse chunk reads, followed by multiline entry parsing within that window. */
 final class LogReader {
+    /** Fast, best-effort cursor for observing growth of the shared MODX error log. */
+    public static function position(string $path): ?array {
+        clearstatcache(true, $path);
+        $stat = is_file($path) ? @stat($path) : false;
+        return $stat ? array('size' => (int) $stat['size'], 'dev' => $stat['dev'], 'ino' => $stat['ino']) : null;
+    }
+
+    public static function addedSince(string $path, ?array $before, int $maxBytes): array {
+        $after = self::position($path);
+        if ($after === null || ($before !== null && ($before['size'] > $after['size']
+            || $before['dev'] !== $after['dev'] || $before['ino'] !== $after['ino']))) {
+            return array('returned' => 0, 'truncated' => $before !== null);
+        }
+        $offset = $before['size'] ?? 0;
+        if ($offset === $after['size']) { return array('returned' => 0, 'truncated' => false); }
+        $log = self::tail($path, 500, $maxBytes, '', $offset);
+        return $log['reset'] ? array('returned' => 0, 'truncated' => true) : $log;
+    }
+
     public static function tail($path, $limit = 50, $maxBytes = 262144, $contains = '', $afterOffset = null, $dedupe = false) {
         $limit = max(1, min(500, (int) $limit));
         $maxBytes = (int) $maxBytes > 0 ? (int) $maxBytes : 262144;

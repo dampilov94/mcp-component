@@ -29,7 +29,8 @@ final class RunAction extends WriteAction {
     public function description() {
         return 'Run a snippet with properties, render a chunk with placeholders, or parse a string of MODX tags, in a chosen context and for a chosen resource; '
             . 'returns the output, how long it took, new error-log lines and tags that stayed unparsed (usually a missing element). '
-            . 'Give exactly one of snippet, chunk, text. output holds the processed MODX result; echoed holds any text captured by the outer buffer. '
+            . 'Give exactly one of snippet, chunk, text. For a Fenom chunk, use fenom:true to pass properties to pdoTools. '
+            . 'output holds the processed MODX result; echoed holds any text captured by the outer buffer. '
             . 'The code really runs: anything it changes on the site (saves, deletes, mail) is NOT journaled and modx_undo cannot revert it. '
             . 'Disabled unless the administrator turns it on. An error thrown by the code is a result (ok: false), not a tool error.';
     }
@@ -40,6 +41,7 @@ final class RunAction extends WriteAction {
             'chunk'      => Schema::str('Name of the chunk to render.', array('minLength' => 1, 'maxLength' => 255)),
             'text'       => Schema::str('Text with MODX tags to parse (up to 20000 characters).', array('maxLength' => 20000)),
             'properties' => Schema::obj(array(), array(), true) + array('description' => 'Properties of the snippet, or placeholders of the chunk.'),
+            'fenom'      => Schema::bool('Render a named chunk with pdoTools. Requires enabled chunk Fenom in the selected context.'),
             'context'    => Schema::str('Context key, default web.', array('minLength' => 1, 'maxLength' => 100)),
             'resource'   => Schema::int('Resource id the code runs for ($modx->resource); it must belong to the context.', array('minimum' => 1)),
             'max_output' => Schema::int('Bytes of output returned, default 20000.', array('minimum' => 1, 'maximum' => 200000)),
@@ -73,6 +75,8 @@ final class RunAction extends WriteAction {
         if (count($modes) !== 1) { throw new ApiException('validation_failed', 'Give exactly one of snippet, chunk or text.'); }
         $mode = $modes[0];
         if ($mode === 'text' && isset($args['properties'])) { throw new ApiException('validation_failed', 'properties go with snippet or chunk, not with text.'); }
+        $fenom = !empty($args['fenom']);
+        if ($fenom && $mode !== 'chunk') { throw new ApiException('validation_failed', 'fenom:true goes with chunk.'); }
         $modx = $context->modx;
         $contextKey = isset($args['context']) ? (string) $args['context'] : 'web';
         if (!$modx->getObject('modContext', array('key' => $contextKey))) { throw new ApiException('validation_failed', "Unknown context '{$contextKey}'."); }
@@ -89,6 +93,7 @@ final class RunAction extends WriteAction {
         if ($mode === 'chunk' && !$modx->getObject('modChunk', array('name' => $name))) { throw new ApiException('not_found', "No chunk named '{$name}'."); }
 
         $label = $mode === 'text' ? 'run text' : "run {$mode} {$name}";
+        if ($fenom) { $label .= ' with pdoTools'; }
         if ($this->isDryRun($args, $context)) {
             return $this->plan($context, array(
                 'performed' => false, 'reversible' => false, 'mode' => $mode, 'context' => $contextKey,
@@ -98,7 +103,7 @@ final class RunAction extends WriteAction {
         }
 
         $spec = array(
-            'mode' => $mode, 'name' => $name, 'text' => $mode === 'text' ? (string) $args['text'] : '',
+            'mode' => $mode, 'name' => $name, 'text' => $mode === 'text' ? (string) $args['text'] : '', 'fenom' => $fenom,
             'properties' => isset($args['properties']) && is_array($args['properties']) ? $args['properties'] : array(),
             'context' => $contextKey, 'resource' => $resource,
             'max_output' => isset($args['max_output']) ? (int) $args['max_output'] : 20000,

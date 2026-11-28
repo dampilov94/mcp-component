@@ -41,7 +41,7 @@ final class CreateAction extends WriteAction {
         list(, $info) = Writer::run($context, $this->name(), function ($tx) use ($context, $kind, $columns, $relations, &$id) {
             $id = Objects::save($context, $tx, $kind, null, $columns, $relations);
             return array('result' => array(), 'summary' => "create {$kind->name()} {$id}");
-        });
+        }, false, !empty($args['skip_lint']));
         return $this->written($kind, $id, $info);
     }
 }

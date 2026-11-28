@@ -1,6 +1,7 @@
 <?php
 namespace ModxMCP\Verify;
 
+use ModxMCP\Code\Fenom;
 use ModxMCP\Context;
 
 /**
@@ -46,7 +47,15 @@ final class Runner {
             if ($spec['mode'] === 'snippet') {
                 $result = $modx->runSnippet($spec['name'], $spec['properties']);
             } elseif ($spec['mode'] === 'chunk') {
-                $result = $modx->getChunk($spec['name'], $spec['properties']);
+                if (!empty($spec['fenom'])) {
+                    $service = Fenom::active($modx) ? Fenom::service($modx) : null;
+                    if (!is_object($service) || !is_callable(array($service, 'getChunk'))) {
+                        throw new \RuntimeException('pdoTools with Fenom enabled is required to render this chunk.');
+                    }
+                    $result = $service->getChunk($spec['name'], $spec['properties']);
+                } else {
+                    $result = $modx->getChunk($spec['name'], $spec['properties']);
+                }
             } else {
                 $result = $spec['text'];
             }

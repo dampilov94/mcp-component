@@ -80,7 +80,7 @@ final class EditCodeAction extends WriteAction {
                 Objects::save($context, $tx, $kind, $id, array($column => $content), array());
             }
             return array('result' => array(), 'summary' => "edit code of {$kind->name()} {$id}");
-        }, $dry);
+        }, $dry, !empty($args['skip_lint']));
         if ($dry) { return $this->plan($context, $result); }
         return $this->written($kind, $id, $info, $lines + array('revision' => Snapshot::revision(Snapshot::capture($context->modx, $kind, $id))));
     }

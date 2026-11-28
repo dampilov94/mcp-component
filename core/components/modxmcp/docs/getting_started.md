@@ -372,7 +372,8 @@ newly protected key can prevent restoration. Create and manage definitions in Cl
   code comes back as `ok: false` with type, message and line. A snippet's echo and return value
   may arrive together in `output` from MODX. `echoed` contains text captured by the
   runner's outer buffer. Unparsed tags from that buffer carry `source: "echoed"` and
-  line numbers relative to it. Use `dry_run: true` to see what would run.
+  line numbers relative to it. With a named chunk, `fenom: true` uses pdoTools and
+  passes the properties as Fenom variables. Use `dry_run: true` to see what would run.
 - `modx_read_log` returns the tail of the MODX error log and an `end_offset`. Read it
   before a risky change, then call it with `after_offset` afterwards to see only new errors.
   A warning repeated on every request floods the tail: `dedupe: true` folds equal entries into

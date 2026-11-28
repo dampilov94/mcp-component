@@ -180,8 +180,10 @@ final class Recorder {
         }
         if ($role === 'touch') {
             $context->outsideChangeIsManagers = true;
-            $tx = self::open($context, function (Transaction $tx) use ($kind, $modx, $key, $spec) {
+            $tx = self::open($context, function (Transaction $tx) use ($context, $kind, $modx, $key, $event, $spec) {
+                $context->managerEvent = $event;
                 $tx->touch($kind, $key);
+                $context->managerEvent = null;
                 if ($spec['cascade'] === 'undelete') {
                     $others = $kind->alsoAffected($modx, $key, array(), 'undelete');
                     if (count($others) > self::LIMIT) { throw new \RuntimeException("{$kind->name()} {$key} has more than " . self::LIMIT . ' descendants; not recorded.'); }
