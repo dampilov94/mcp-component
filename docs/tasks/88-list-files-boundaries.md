@@ -14,3 +14,10 @@ The listing applies `FileRoot` read checks before including a child. An admitted
 link reports only its name and type. Other metadata comes from `lstat()`. A failed
 directory scan returns `validation_failed`. Fixtures cover hidden paths, visible
 link shape and order and visible counts.
+
+The combined task 87 and 88 run passed 5880 PHP 7.4.33 checks and 45 Node tests.
+
+## Review
+
+The stand returned the ordinary directory listing after the verified deployment
+from `22d882c`. The allowed link and excluded-path cases were verified locally.

@@ -122,6 +122,8 @@ below) or append a `## Review` section to the brief with numbered change request
 | 84 | [Apply Fenom checks only where pdoTools parses Fenom](84-fenom-parser-modes.md) | `task/84-fenom-parser-modes` | merged |
 | 85 | [Complete the remaining review corrections](85-audit-followups.md) | `task/85-audit-followups` | merged |
 | 86 | [Validate explicit line ranges against expect](86-line-edit-range.md) | `task/86-line-edit-range` | merged |
+| 87 | [Finish validation before resource writes](87-resource-write-preflight.md) | `task/87-resource-write-preflight` | merged |
+| 88 | [Keep directory listing within the read policy](88-list-files-boundaries.md) | `task/88-list-files-boundaries` | merged |
 
 ## Doing several briefs in a row
 
@@ -188,6 +190,10 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Tasks 87 and 88 are merged locally. Six files from `22d882c` were deployed and
+  verified on fordev. Originals are in `.local/fordev-before-task87-88/`. The stand
+  listing, two-page reorder, undo and fixture cleanup passed. PHP 7.4.33 passed 5880
+  checks and all 45 Node tests passed in WSL.
 - Task 86 is merged locally. Four component files from `2336c31` were deployed
   and verified on fordev. Originals are in `.local/fordev-before-task86/`. Range
   previews passed on a temporary chunk, which session undo removed. PHP 7.4.33

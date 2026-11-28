@@ -26,3 +26,15 @@ Delete and undelete preflight matches the branches visited by MODX 2.8.8. Previe
 include affected manager locks. `force` allows the request to proceed and MODX still
 enforces its own processor rules. Generic update and delete perform their policy
 checks after locking the current object.
+
+`npm run check` and `npm test` passed in WSL on PHP 7.4.33 with 5880 PHP checks and
+45 Node tests across tasks 87 and 88. An isolated subprocess timeout was used.
+Legacy fixtures now distinguish rejection before mutation from a native failure
+after mutation and explicitly pass `force` when exercising foreign lock retention.
+
+## Review
+
+The task 87 and 88 runtime from `22d882c` was deployed and verified over FTPS on
+fordev. Originals are in `.local/fordev-before-task87-88/`. A batch reordered two
+temporary pages and undo restored their positions. Session undo removed both pages.
+Lock refusal and policy revalidation used synthetic data in the offline suite.
