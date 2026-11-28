@@ -8,8 +8,10 @@ use ModxMCP\Integration\MiniShop2;
 
 /** Journal metadata follows the read access of the objects it describes. */
 final class Visibility {
+    const ORDER_KIND = 'ms2_order';
+    const ORDER_TOOL = 'invoke';
     // The only informational invoke is the order status change. File tools can record an empty directory.
-    private const INFORMATIONAL_KINDS = array('invoke' => 'ms2_order', 'move_path' => 'file', 'delete_path' => 'file');
+    private const INFORMATIONAL_KINDS = array(self::ORDER_TOOL => self::ORDER_KIND, 'move_path' => 'file', 'delete_path' => 'file');
 
     public static function hiddenInformationalTools(array $hiddenKinds): array {
         return array_keys(array_intersect(self::INFORMATIONAL_KINDS, $hiddenKinds));
