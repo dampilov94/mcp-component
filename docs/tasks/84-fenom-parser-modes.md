@@ -36,3 +36,15 @@ section 9.1 of the 2.0 specification.
 - `npm run check` and the PHP test leg passed on PHP 7.4.33 (5811 checks).
   The WSL bridge timed out at startup with dependencies on the Windows mount.
   The same Node test leg passed natively on Windows with PHP 7.4, 43 tests and no skips.
+
+## Review
+
+On disposable MODX 2.8.8 with pdoTools 2.13.3, chunk-only mode accepted an ordinary
+template with inline JavaScript and still rejected invalid chunk Fenom. Page mode
+checked Fenom inside script tags and accepted JavaScript inside `{ignore}`. Turning
+off `pdotools_fenom_default` disabled compilation in both modes.
+
+The six runtime files from `c87ff94` and both bundled guides were deployed and verified
+over FTPS on fordev. Originals are in `.local/fordev-before-task84/`. The template
+preview passed with the stand's page setting off. The on/off compiler checks were
+verified on the disposable native site.
