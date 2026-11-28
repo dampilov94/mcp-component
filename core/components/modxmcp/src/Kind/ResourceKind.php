@@ -564,11 +564,13 @@ final class ResourceKind extends Kind {
             $query->sortby('id', 'ASC');
             $query->limit(2);
             if (!$query->prepare() || !$query->stmt->execute()) { throw new \RuntimeException('Cannot look up the resource by name.'); }
-            $ids = $query->stmt->fetchAll(\PDO::FETCH_COLUMN);
-            if (count($ids) > 1) {
-                throw new ApiException('validation_failed', "Several resources have {$column} '{$ref['name']}' (including ids " . implode(', ', $ids) . '). Use the id.');
+            $id = $query->stmt->fetchColumn();
+            if ($id === false) { continue; }
+            $other = $query->stmt->fetchColumn();
+            if ($other !== false) {
+                throw new ApiException('validation_failed', "Several resources have {$column} '{$ref['name']}' (including ids {$id}, {$other}). Use the id.");
             }
-            if ($ids) { return parent::find($modx, array('id' => $ids[0])); }
+            return parent::find($modx, array('id' => $id));
         }
         return null;
     }

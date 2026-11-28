@@ -8573,7 +8573,8 @@ foreach (array('read', 'content', 'develop', 'admin') as $scope) {
     check("site info: {$scope} keeps the full overview",
         $fullSiteInfo['php_version'] === PHP_VERSION && $fullSiteInfo['database']['table_prefix'] === 'modx_'
         && $fullSiteInfo['paths']['core'] === $dSite->getOption('core_path') && $fullSiteInfo['counts']['users'] === $dSite->getCount('modUser'));
-    unset($fullSiteInfo['php_version'], $fullSiteInfo['database'], $fullSiteInfo['paths'], $fullSiteInfo['counts']['users']);
+    unset($fullSiteInfo['php_version'], $fullSiteInfo['database'], $fullSiteInfo['paths'], $fullSiteInfo['counts']['users'],
+        $fullSiteInfo['recent_manager_changes'], $fullSiteInfo['manager_changes_since']);
     check("site info: {$scope} shares the same common overview", $fullSiteInfo === $draftSiteInfo);
 }
 
@@ -10417,6 +10418,8 @@ $handoffSite = new class extends modX {
     }
 };
 $handoffKernel = new Kernel($handoffSite, 0);
+$handoffSite->pdo = new PDO('sqlite::memory:');
+fakeSchema($handoffSite->pdo);
 $handoffContext = new Context($handoffSite, $dev->token, $dev->corePath, function () {});
 $handoffSite->store('modUser', array('id' => 50, 'username' => 'service-fixture', 'active' => 1, 'sudo' => 0));
 $handoffSite->store('modUser', array('id' => 51, 'username' => 'sudo-fixture', 'active' => 1, 'sudo' => 1));

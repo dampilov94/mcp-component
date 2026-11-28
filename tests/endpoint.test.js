@@ -129,7 +129,9 @@ test("kernel: wire protocol", { skip: available ? false : "PHP with pdo_sqlite i
     assert.equal(full.tools.find((item) => item.name === "modx_delete").effect.destructive, true);
     assert.deepEqual(result.token, { label: "reader", scope: "read", plan_only: false });
     assert.equal(meta.manifest, result.hash);
-    assert.deepEqual(result.tools[1].inputSchema, { type: "object", properties: {}, additionalProperties: false });
+    assert.equal(result.tools[1].inputSchema.type, "object");
+    assert.equal(result.tools[1].inputSchema.additionalProperties, false);
+    assert.equal(result.tools[1].inputSchema.properties.manager_changes_since.type, "integer");
     assert.ok(result.error_codes.includes("revision_conflict"));
   });
 

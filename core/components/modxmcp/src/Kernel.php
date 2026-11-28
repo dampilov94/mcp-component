@@ -306,13 +306,14 @@ final class Kernel {
 
     private function writeLogMeta(Context $context, string $path, ?array $before): array {
         try {
-            $log = LogReader::addedSince($path, $before, (int) $this->modx->getOption('modxmcp.max_read_bytes', null, 262144));
+            $log = LogReader::addedSince($path, $before, min(262144, (int) $this->modx->getOption('modxmcp.max_read_bytes', null, 262144)));
         } catch (\Throwable $e) {
             return array();
         }
         $count = $log['returned'];
         if ($count > 0) {
-            $context->warnings[] = "The shared MODX error log received {$count} " . ($log['truncated'] ? 'or more entries' : 'new entries') . ' during this request.';
+            $entries = $log['truncated'] ? "{$count} or more new entries" : ($count === 1 ? 'one new entry' : "{$count} new entries");
+            $context->warnings[] = "The shared MODX error log received {$entries} during this request.";
         }
         $meta = array('new_log_errors' => $count);
         if ($log['truncated']) { $meta['new_log_errors_truncated'] = true; }
