@@ -21,9 +21,9 @@ final class FenomCheck {
         $this->syntax = Fenom::syntaxOf($modx);
     }
 
-    /** Fenom is in use for chunks and its compiler can be had. */
-    public function available() {
-        if (!Fenom::active($this->modx)) { return false; }
+    /** Fenom is in use for this kind and its compiler can be loaded. */
+    public function available($kind = 'chunk') {
+        if (!Fenom::active($this->modx, $kind)) { return false; }
         return $this->fenom() !== null;
     }
 
@@ -49,10 +49,11 @@ final class FenomCheck {
     /**
      * @param string $text the code as stored (line numbers refer to it)
      * @param string $name how Fenom's messages name the template
+     * @param string $kind the source kind, which determines the applicable parser settings
      * @return array|null null when there is nothing wrong or no check can be made; else ['message' => …, 'line' => int]
      */
-    public function check($text, $name) {
-        if (!Fenom::looksLike($text, $this->syntax, true) || !$this->available()) { return null; }
+    public function check($text, $name, $kind = 'chunk') {
+        if (!Fenom::looksLike($text, $this->syntax, true) || !$this->available($kind)) { return null; }
         try {
             $this->fenom->getRawTemplate()->source($name, (string) $text, true);
             return null;

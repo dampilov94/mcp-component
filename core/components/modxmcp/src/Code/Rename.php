@@ -167,8 +167,8 @@ final class Rename {
         $targets = array();
         $manual = array();
         $notes = array();
-        $fenom = Fenom::active($modx);
-        $pattern = $fenom ? Fenom::syntaxOf($modx) : Fenom::SYNTAX;
+        $fenom = array('chunk' => Fenom::active($modx), 'template' => Fenom::active($modx, 'template'));
+        $pattern = in_array(true, $fenom, true) ? Fenom::syntaxOf($modx) : Fenom::SYNTAX;
 
         $addManual = function (Kind $holder, $id, $name, $field, array $items) use (&$manual) {
             foreach ($items as $item) {
@@ -210,7 +210,7 @@ final class Rename {
         foreach ($documents as $doc) {
             $holder = $doc['kind'];
             $holderName = $holder->name();
-            $looksFenom = $fenom && in_array($holderName, array('chunk', 'template'), true) && Fenom::looksLike($doc['text'], $pattern, true);
+            $looksFenom = !empty($fenom[$holderName]) && Fenom::looksLike($doc['text'], $pattern, true);
             $options = array('fenom' => $looksFenom, 'php' => in_array($holderName, array('snippet', 'plugin'), true),
                 'placeholders' => isset($placeholderHolders[$holderName . ':' . (int) $doc['object']->get('id')]));
             $result = ReferenceRewriter::rewrite($what, $old, $newName, $doc['text'], $options);

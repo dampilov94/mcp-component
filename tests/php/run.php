@@ -10008,6 +10008,7 @@ mkdir($fDir . '/core/components/pdotools/model/pdotools', 0700, true);
 file_put_contents($fDir . '/core/components/pdotools/model/pdotools/pdotools.class.php', "<?php\n");
 $fSite = fakeSite($fDir);
 $fSite->options['modxmcp.auto_static'] = false;
+$fSite->options['pdotools_fenom_parser'] = true;
 $fSite->options['minishop2.core_path'] = $fDir . '/none/';
 $fPdo = new FakePdoTools();
 $fSite->services['pdoTools'] = $fPdo;
@@ -10021,7 +10022,7 @@ $fDev = $fActor();
 $fRead = $fActor(array('scope' => 'read'));
 $fChunk = function ($id, $name, $text) use ($fSite) { $fSite->store('modChunk', array('id' => $id, 'name' => $name, 'snippet' => $text, 'category' => 0, 'static' => 0, 'static_file' => '', 'source' => 0, 'locked' => 0, 'description' => '')); };
 $fTemplate = function ($id, $name, $text) use ($fSite) { $fSite->store('modTemplate', array('id' => $id, 'templatename' => $name, 'content' => $text, 'category' => 0, 'static' => 0, 'static_file' => '', 'source' => 0, 'locked' => 0, 'description' => '', 'icon' => '')); };
-$fTemplate(1, 'Основа', "<html>{include 'шапка'}{block 'main'}{/block}{\$_modx->runSnippet('!pdoMenu', ['tplOuter' => 'menuOuter'])}</html>");
+$fTemplate(1, 'Основа', "<html>{include 'шапка'}{block 'main'}{/block}{\$_modx->runSnippet('!pdoMenu', ['tplOuter' => 'menuOuter'])}[[\$modxChunk]]{include 'modxChunk'}</html>");
 $fTemplate(2, 'Страница', "{extends 'template:Основа'}{include 'mixed'}{include 'brokenRefs'}");
 $fChunk(1, 'шапка', "<h1>{\$pagetitle}</h1> {'подвал' | chunk : ['x' => 1]}");
 $fChunk(2, 'подвал', '<p>footer</p>');
@@ -10029,7 +10030,8 @@ $fChunk(3, 'menuOuter', '<ul>{$wrapper}</ul>');
 $fChunk(4, 'viaGet', 'text');
 $fChunk(5, 'modxChunk', 'x');
 $fChunk(6, 'fenomChunk', 'x');
-$fChunk(7, 'mixed', "[[\$modxChunk]] {include 'fenomChunk'} {\$_modx->getChunk('viaGet')} {\$_modx->makeUrl(5)} {7 | url} {\$_modx->makeUrl(8)} [[~6]]");
+$fChunk(7, 'mixed', "[[\$modxChunk]] {include 'fenomChunk'} {\$_modx->getChunk('viaGet')} {\$_modx->makeUrl(5)} {7 | url} {\$_modx->makeUrl(8)} [[~6]]"
+    . " {* {\$_modx->getChunk('orphanOne')} *} {ignore}{\$_modx->getChunk('orphanOne')}{/ignore}");
 $fChunk(8, 'orphanOne', 'Никем не используется');
 $fChunk(9, 'brokenRefs', "{include 'нет такого'} {\$_modx->runSnippet('missingSnippet')} {'ghost' | chunk} {\$_modx->runSnippet('pdoMenu')} {include 'file:/x.tpl'} {include \$var} {\$_modx->getChunk(\$name)} {include 'template:Нет'}");
 $fChunk(10, 'plain', "Не Fenom: \$modx->getChunk('orphanTwo') и 'tplChunk' | chunk");
@@ -10040,7 +10042,7 @@ $fSite->store('modContext', array('key' => 'web', 'name' => 'Web'));
 foreach (array(array(5, 1, 1, 'five.html'), array(6, 2, 1, 'six.html'), array(7, 2, 0, 'seven.html')) as $fRes) {
     $fSite->store('modResource', array('id' => $fRes[0], 'pagetitle' => 'Страница ' . $fRes[0], 'context_key' => 'web', 'template' => $fRes[1], 'published' => $fRes[2], 'deleted' => $fRes[0] === 6 ? 1 : 0, 'uri' => $fRes[3], 'content' => '', 'editedon' => 1));
 }
-$fSite->store('modResource', array('id' => 4, 'pagetitle' => 'Страница 4', 'context_key' => 'web', 'template' => 1, 'published' => 1, 'deleted' => 0, 'uri' => 'four.html', 'content' => '', 'editedon' => 1));
+$fSite->store('modResource', array('id' => 4, 'class_key' => 'modDocument', 'pagetitle' => 'Страница 4', 'context_key' => 'web', 'template' => 1, 'published' => 1, 'deleted' => 0, 'uri' => 'four.html', 'content' => '', 'editedon' => 1));
 
 // the graph
 $fGraph = function () use ($call, $fRead) {
@@ -10068,6 +10070,23 @@ $fOrphans = array_column($fG['orphans'], 'name', 'name');
 check('fenom graph: a chunk used only through Fenom is no orphan', !isset($fOrphans['подвал']) && !isset($fOrphans['menuOuter']) && !isset($fOrphans['viaGet']) && !isset($fOrphans['fenomChunk']) && !isset($fOrphans['mixed']) && !isset($fOrphans['шапка']));
 check('fenom graph: the real orphans stay, the legend and the notes say Fenom is read', isset($fOrphans['orphanOne']) && isset($fOrphans['plain']) && isset($fOrphans['tplChunk']) && !isset($fOrphans['orphanTwo'])
     && strpos($fG['legend']['edges'], 'fenom') !== false && strpos($fG['legend']['edges'], 'pdoTools') !== false && strpos($fG['orphans_note'], 'Fenom') !== false);
+check('fenom graph: Fenom comments and literal blocks do not create PHP edges', !in_array('chunk:mixed > chunk:orphanOne php', $fEdges, true));
+$fRenameArgs = array('kind' => 'chunk', 'id' => 5, 'op' => 'rename', 'args' => array('new_name' => 'renamedChunk'));
+$fRenamePlan = function () use ($call, $fDev, $fRenameArgs) {
+    foreach ($call($fDev, 'invoke', $fRenameArgs)['references'] as $ref) {
+        if ($ref['kind'] === 'template' && $ref['id'] === 1) { return $ref['change_count']; }
+    }
+    return 0;
+};
+check('fenom rename: active page parser rewrites both the MODX tag and the Fenom include', $fRenamePlan() === 2);
+unset($fSite->options['pdotools_fenom_parser']);
+list(, $fChunkOnlyEdges) = $fGraph();
+check('fenom graph: chunk-only default preserves template MODX tags and only the chunk Fenom edges',
+    in_array('template:Основа > chunk:modxChunk tag', $fChunkOnlyEdges, true)
+    && !in_array('template:Основа > chunk:modxChunk fenom', $fChunkOnlyEdges, true)
+    && in_array('chunk:шапка > chunk:подвал fenom', $fChunkOnlyEdges, true));
+check('fenom rename: chunk-only mode still rewrites the template MODX tag', $fRenamePlan() === 1);
+$fSite->options['pdotools_fenom_parser'] = true;
 // the same site without Fenom: nothing of it is read
 $fSite->options['pdotools_fenom_default'] = false;
 list($fGOff, $fEdgesOff) = $fGraph();
@@ -10114,6 +10133,26 @@ foreach ($fBy['broken_link'] as $f) { $fLinks[$f['name'] . ' ' . $f['details']['
 ksort($fLinks);
 check('fenom audit: broken_link sees makeUrl and the url modifier', $fLinks === array('mixed 6' => 'warning', 'mixed 7' => 'warning', 'mixed 8' => 'error'));
 
+$fLinkContent = '[[~98]] {97 | url} {ignore}{96 | url}{/ignore} {* {95 | url} *} {BROKEN}';
+$fPdo->fenom->compiled = array();
+$call($fDev, 'update', array('kind' => 'resource', 'id' => 4, 'fields' => array('content' => $fLinkContent)));
+check('fenom lint: resource content is still saved without compilation when the page parser is on', $fPdo->fenom->compiled === array()
+    && $fSite->row('modResource', 4)['content'] === $fLinkContent);
+$fTemplate(2, 'Страница', $fSite->row('modTemplate', 2)['content'] . ' [[~94]] {93 | url}');
+$fPageLinks = function () use ($call, $fRead) {
+    $targets = array();
+    foreach ($call($fRead, 'audit_site', array('checks' => array('broken_link')))['findings'] as $finding) {
+        if (in_array($finding['kind'], array('template', 'resource'), true)) { $targets[] = $finding['details']['target']; }
+    }
+    sort($targets);
+    return $targets;
+};
+check('fenom audit: active page parser sees MODX and Fenom links in templates and resources and skips Fenom comments', $fPageLinks() === array(93, 94, 97, 98));
+$fSite->options['pdotools_fenom_parser'] = false;
+check('fenom audit: chunk-only mode finds only MODX links in page sources', $fPageLinks() === array(94, 98));
+check('fenom usages: conservative deletion checks still see references in templates when the page switch is off', $fUse('chunk', 'шапка') === array('template:Основа fenom'));
+$fSite->options['pdotools_fenom_parser'] = true;
+
 // the syntax check before saving
 $fChunks = function () use ($fSite) { return $fSite->getCount('modChunk'); };
 $fJournal = function () use ($fSite) { return (int) $fSite->pdo->query('SELECT COUNT(*) FROM modx_modxmcp_changesets')->fetchColumn(); };
@@ -10145,8 +10184,19 @@ $e = throws('fenom lint: replace refuses a text that would not compile', ApiExce
     $call($fDev, 'replace', $fReplace + array('expected_revisions' => $fPlanned['revisions']));
 });
 check('fenom lint: replace is lint_failed and names the object', $e && $e->errorCode === 'lint_failed' && isset($e->details['object']) && $fSite->row('modChunk', $fOk['id'])['snippet'] === "<p>{\$title}</p>\n{include 'шапка'}");
-$e = throws('fenom lint: a template is checked as well', ApiException::class, function () use ($call, $fDev, $fBroken) { $call($fDev, 'create', array('kind' => 'template', 'fields' => array('name' => 'Сломанный шаблон', 'content' => $fBroken))); });
-check('fenom lint: template create is lint_failed', $e && $e->errorCode === 'lint_failed');
+$fInlineJs = '<script>function f(){return 1;}</script>';
+unset($fSite->options['pdotools_fenom_parser']);
+$fPdo->fenom->compiled = array();
+$fJsTemplate = $call($fDev, 'create', array('kind' => 'template', 'fields' => array('name' => 'Inline JS template', 'content' => $fInlineJs)));
+check('fenom lint: plain template with inline JS saves uncompiled in chunk-only mode', $fPdo->fenom->compiled === array()
+    && $fSite->row('modTemplate', $fJsTemplate['id'])['content'] === $fInlineJs);
+$fSite->options['pdotools_fenom_parser'] = true;
+$fBrokenScript = "<script>\nvar a = {\$title};\n{BROKEN}\n</script>";
+$e = throws('fenom lint: active page parser checks Fenom inside template scripts', ApiException::class, function () use ($call, $fDev, $fBrokenScript) {
+    $call($fDev, 'create', array('kind' => 'template', 'fields' => array('name' => 'Сломанный шаблон', 'content' => $fBrokenScript)));
+});
+check('fenom lint: template create passes script code verbatim to the compiler', $e && $e->errorCode === 'lint_failed' && $e->details['line'] === 3
+    && $fPdo->fenom->compiled === array(array('template', $fBrokenScript)));
 $e = throws('fenom lint: template update', ApiException::class, function () use ($call, $fDev, $fBroken) { $call($fDev, 'update', array('kind' => 'template', 'id' => 1, 'fields' => array('content' => $fBroken))); });
 check('fenom lint: template update is lint_failed and the template is as it was', $e && $e->errorCode === 'lint_failed' && strpos($fSite->row('modTemplate', 1)['content'], 'BROKEN') === false);
 $fSite->store('modChunk', array('id' => 40, 'name' => 'исходник', 'snippet' => $fBroken, 'category' => 0, 'static' => 0, 'static_file' => '', 'source' => 0, 'locked' => 0, 'description' => ''));
@@ -10183,7 +10233,7 @@ check('fenom lint: an exception of Fenom that is not a syntax error is logged an
 
 // the audit's own check
 $fSite->store('modChunk', array('id' => 41, 'name' => 'аудит сломан', 'snippet' => "{\$a}\n{BROKEN}", 'category' => 0, 'static' => 0, 'static_file' => '', 'source' => 0, 'locked' => 0, 'description' => ''));
-$fTemplate(3, 'Шаблон сломан', "<p>{\$a}</p>\n\n{BROKEN}");
+$fTemplate(4, 'Шаблон сломан', $fBrokenScript);
 check('fenom audit: the check is one of the audit\'s', in_array('fenom_syntax', FenomAudit::CHECKS, true) && FenomAudit::CHECKS[count(FenomAudit::CHECKS) - 1] === 'fenom_syntax');
 $fAuditSyntax = $call($fRead, 'audit_site', array('checks' => array('fenom_syntax'), 'limit' => 200));
 $fFound = array();
@@ -10197,6 +10247,11 @@ check('fenom audit: chunks and templates that do not compile are errors with the
     && strpos($fFound['template:Шаблон сломан']['message'], 'Fenom syntax error on line 3') !== false && $fFound['chunk:аудит сломан']['id'] === 41);
 check('fenom audit: a chunk that compiles, one that is not Fenom and a Fenom problem that is no syntax error are not findings', !isset($fFound['chunk:годный']) && !isset($fFound['chunk:не fenom']) && !isset($fFound['chunk:сбой Fenom']) && !isset($fFound['chunk:plain'])
     && $fAuditSyntax['summary']['fenom_syntax']['scanned'] > $fBrokenRows && !array_filter($fAuditSyntax['notes'], function ($n) { return strpos($n, 'fenom_syntax was skipped') === 0; }));
+$fSite->options['pdotools_fenom_parser'] = false;
+$fChunkSyntax = $call($fRead, 'audit_site', array('checks' => array('fenom_syntax'), 'limit' => 200));
+check('fenom audit: chunk-only mode audits no template syntax', array_unique(array_column($fChunkSyntax['findings'], 'kind')) === array('chunk')
+    && $fChunkSyntax['summary']['fenom_syntax']['count'] === $fBrokenRows - 1);
+$fSite->options['pdotools_fenom_parser'] = true;
 $fSite->options['pdotools_fenom_default'] = false;
 $fAuditOff = $call($fRead, 'audit_site', array('checks' => array('fenom_syntax')));
 check('fenom audit: skipped with a note when Fenom is off for chunks', $fAuditOff['findings'] === array() && $fAuditOff['summary']['fenom_syntax'] === array('count' => 0, 'truncated' => false, 'scanned' => 0)
@@ -11266,6 +11321,7 @@ mkdir($rnDir . '/core/components/pdotools/model/pdotools', 0700, true);
 file_put_contents($rnDir . '/core/components/pdotools/model/pdotools/pdotools.class.php', "<?php\n");
 $rnSite = fakeSite($rnDir);
 $rnSite->options['modxmcp.auto_static'] = false;
+$rnSite->options['pdotools_fenom_parser'] = true;
 $rnSite->options['minishop2.core_path'] = $rnDir . '/none/';
 $rnToken = array('id' => 1, 'label' => 'rename', 'prefix' => 'mcp_rn', 'scope' => 'develop', 'plan_only' => false, 'denied_groups' => array(), 'expires_at' => null);
 $rnActor = function (array $override = array()) use ($rnSite, $dev, $rnToken) {

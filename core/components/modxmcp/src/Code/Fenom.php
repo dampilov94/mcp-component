@@ -16,7 +16,7 @@ final class Fenom {
      * Whether pdoTools would treat the text as Fenom. This mirrors pdoTools::fenom() (core/components/pdotools/model/pdotools/
      * pdotools.class.php): the text is trimmed and Fenom runs only when it matches the syntax pattern (the
      * pdotools_fenom_default switch, which that method checks first, is $enabled). Chunks go through it whenever
-     * they are parsed by pdoTools; whole pages only when pdotools_fenom_parser is on, which is not asked here.
+     * they are parsed by pdoTools. Use active() to check the setting that applies to the text's kind.
      *
      * @param string      $text
      * @param string|null $pattern the site's pdotools_fenom_syntax; null or an unusable pattern means SYNTAX
@@ -44,9 +44,17 @@ final class Fenom {
         return is_file(rtrim($core, '/\\') . '/model/pdotools/pdotools.class.php');
     }
 
-    /** Fenom is in use for chunks on this site: pdoTools is installed and pdotools_fenom_default is not switched off. */
-    public static function active(\modX $modx) {
+    /** pdoParser calls pdoTools::fenom() for pages only when its separate page switch is on. */
+    public static function active(\modX $modx, $kind = 'chunk') {
+        if ($kind !== 'chunk' && (!in_array($kind, array('template', 'resource'), true) || !$modx->getOption('pdotools_fenom_parser', null, false))) {
+            return false;
+        }
         return self::installed($modx) && (bool) $modx->getOption('pdotools_fenom_default', null, true);
+    }
+
+    /** Text outside Fenom comments and literal blocks, for reference scanning only. */
+    public static function withoutIgnored($text) {
+        return preg_replace(array('/\{\*.*?\*\}/s', '/\{ignore\}.*?\{\/ignore\}/s'), ' ', (string) $text);
     }
 
     /**
@@ -56,9 +64,7 @@ final class Fenom {
      * Call it for texts that looksLike() accepts: a plain text can hold a PHP call that is none of Fenom's business.
      */
     public static function references($text) {
-        $text = (string) $text;
-        $text = preg_replace('/\{\*.*?\*\}/s', ' ', $text);
-        $text = preg_replace('/\{ignore\}.*?\{\/ignore\}/s', ' ', $text);
+        $text = self::withoutIgnored($text);
         // A string literal that stands alone: one that is joined to something else (~, a property access) is a run-time name.
         $quoted = '(?<![~.])(?<![~.]\s)(?:\'([^\'\\\\\r\n]*)\'|"([^"\\\\\r\n]*)")(?!\s*[~.+\-*\/%?:])';
         $refs = array();

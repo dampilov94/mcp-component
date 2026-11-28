@@ -142,7 +142,7 @@ final class SiteAudit {
                 $title = (string) $resource->get('pagetitle');
                 if ($graph) {
                     $this->summary['broken_link']['scanned']++;
-                    foreach ($graph->linkTargets((string) $resource->get('content')) as $target) {
+                    foreach ($graph->linkTargets((string) $resource->get('content'), true, 'resource') as $target) {
                         $this->links[] = array('resource', $id, $target);
                         $this->linkNames['resource:' . $id] = $title;
                     }
@@ -204,6 +204,7 @@ final class SiteAudit {
         foreach (array('chunk', 'snippet', 'template', 'plugin', 'tv') as $kindName) {
             $kind = $this->context->kinds->get($kindName);
             if (!$kind) { continue; }
+            $checkFenom = $fenom !== null && $kind->lint() === 'fenom' && $fenom->available($kindName);
             $isCode = $kind->codeField() !== null;
             $php = $kind->lint() === 'php';
             foreach ($this->elementsOf($kind->modelClass()) as $object) {
@@ -227,15 +228,14 @@ final class SiteAudit {
                 if ($this->wants('static_outside_roots') && $static) { $this->summary['static_outside_roots']['scanned']++; }
                 if ($graph && $isCode) {
                     $this->summary['broken_link']['scanned']++;
-                    // Fenom is read in chunks and templates only: code of a snippet or a plugin can look like it without being it.
-                    foreach ($content === null ? array() : $graph->linkTargets($content, $kindName === 'chunk' || $kindName === 'template') as $target) {
+                    foreach ($content === null ? array() : $graph->linkTargets($content, $kindName === 'chunk' || $kindName === 'template', $kindName) as $target) {
                         $this->links[] = array($kindName, $id, $target);
                         $this->linkNames[$kindName . ':' . $id] = $name;
                     }
                 }
-                if ($fenom !== null && $content !== null && $kind->lint() === 'fenom') {
+                if ($checkFenom && $content !== null) {
                     $this->summary['fenom_syntax']['scanned']++;
-                    $error = $fenom->check($content, $kindName . ' ' . $name);
+                    $error = $fenom->check($content, $kindName . ' ' . $name, $kindName);
                     if ($error !== null) {
                         $this->add('fenom_syntax', 'error', $kindName, $id, $name, "Fenom syntax error on line {$error['line']}: {$error['message']}.", array('line' => $error['line'], 'error' => $error['message'], 'static' => $static));
                     }
