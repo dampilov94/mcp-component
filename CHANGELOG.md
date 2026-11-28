@@ -340,6 +340,17 @@ After alpha3:
 - Require POST for manager token issuance and send `Cache-Control: no-store`.
   Run the transport builder only from the CLI and exclude the database process
   list from `modx_query_db`.
+- Flag partial public draft previews and linked drafts that were published or
+  scheduled in MODX. Add a visual badge for draft-only tokens.
+- Bound journal pruning, index changesets by token, and fetch recent manager
+  counts in aggregate. Resolve resource names using IDs and report the TV scan
+  limit in rename plans.
+- Verify graph orphan candidates against page content and saved TV values. Allow
+  explicit Fenom chunk rendering in `modx_run` and describe when empty TV options
+  preserve the stored map.
+- Require POST for manager writes and reuse allowed CORS preflights for ten
+  minutes. Record first after-only manager events and explicit lint overrides.
+  Expose bounded log growth and visible recent manager activity in the API.
 
 Stage 7 — manager:
 

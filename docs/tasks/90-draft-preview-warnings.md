@@ -25,3 +25,9 @@ Branch `task/90-draft-preview-warnings` from `main`.
 - The dedicated offline fixture uses fake MODX records to check legacy grants,
   omitted fields, scheduled and published drafts, and unchanged sharing and edit
   guards. Browser rendering can be verified on an isolated stand.
+
+## Review
+
+The standalone task snapshot passed 5896 PHP checks and 45 Node tests. Its public
+preview tests use a fixture and cover the existing token digest, plain-text
+policy and the absence of omitted values in the response.
