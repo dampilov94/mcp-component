@@ -9,6 +9,10 @@ use ModxMCP\ApiException;
  * Line endings (LF or CRLF) and the presence of a final line break are kept by edits.
  */
 final class FileLines {
+    public static function editLimit(\modX $modx): int {
+        return (int) $modx->getOption('modxmcp.max_read_bytes', null, 262144);
+    }
+
     /** @return array [lines text without the final break, eol, final break ("" when absent)] */
     private static function parts($content) {
         $content = (string) $content;

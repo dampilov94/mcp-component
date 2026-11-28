@@ -61,6 +61,9 @@ final class Kernel {
             if ($requestId !== null) { $body['meta'] = array('request_id' => $requestId); }
             $frame = $this->buildFrame($status, $body);
         }
+        $cors = HttpServer::corsHeaders($server, $this->modx);
+        if (($server['REQUEST_METHOD'] ?? '') === 'OPTIONS') { $cors[0] .= ', Access-Control-Request-Method, Access-Control-Request-Headers'; }
+        $frame['headers'] = array_merge($frame['headers'] ?? array(), $cors);
         self::finish($frame, $this->bufferLevel);
     }
 
@@ -73,7 +76,7 @@ final class Kernel {
         if ($frame['body'] !== '') { header('Content-Type: application/json; charset=utf-8'); }
         header('Cache-Control: no-store');
         if (!empty($frame['headers'])) {
-            foreach ($frame['headers'] as $header) { header($header); }
+            foreach ($frame['headers'] as $header) { header($header, stripos($header, 'Vary:') !== 0); }
         }
         if (!empty($frame['replayed'])) { header('X-MCP-Replayed: 1'); }
         echo $frame['body'];
@@ -83,6 +86,14 @@ final class Kernel {
     /** Decide between MCP over HTTP and protocol 2; everything the MCP side does not claim stays protocol 2. */
     private function route(array $server, &$requestId) {
         $method = isset($server['REQUEST_METHOD']) ? $server['REQUEST_METHOD'] : '';
+        if ($method === 'OPTIONS') {
+            try {
+                $this->guard($server);
+                return HttpServer::preflight($server, $this->modx);
+            } catch (ApiException $e) {
+                return HttpServer::refusal($e);
+            }
+        }
         if ($method === 'GET' && HttpServer::wantsStream($server)) { return HttpServer::methodNotAllowed(); }
         if ($method === 'DELETE') { return HttpServer::methodNotAllowed(); }
         if ($method !== 'POST') { return $this->methodFrame($method); }
@@ -90,7 +101,7 @@ final class Kernel {
         $mcpHint = HttpServer::wantsStream($server);
         try {
             $this->guard($server);
-            if ($mcpHint) { HttpServer::checkOrigin($server, $this->modx); }
+            HttpServer::checkOrigin($server, $this->modx);
             $presented = self::presentedToken($server);
             $token = $this->authenticate($presented);
             $raw = $this->readBody($server);
@@ -100,7 +111,7 @@ final class Kernel {
         }
         $shape = json_decode($raw);
         if (HttpServer::isJsonRpc($shape) || ($mcpHint && json_last_error() !== JSON_ERROR_NONE)) {
-            return $this->serveMcp($server, $raw, false, $token, $presented, $mcpHint);
+            return $this->serveMcp($server, $raw, false, $token, $presented);
         }
         if (json_last_error() !== JSON_ERROR_NONE) { throw new ApiException('invalid_json', 'Invalid JSON or UTF-8.'); }
         return $this->process($shape, json_decode($raw, true), $token, $requestId);
@@ -116,7 +127,7 @@ final class Kernel {
             HttpServer::checkOrigin($server, $this->modx);
             $presented = self::presentedToken($server);
             $token = $this->authenticate($presented);
-            return $this->serveMcp($server, $raw, $oversize, $token, $presented, true);
+            return $this->serveMcp($server, $raw, $oversize, $token, $presented);
         } catch (ApiException $e) {
             return HttpServer::refusal($e);
         } catch (\Throwable $e) {
@@ -131,9 +142,8 @@ final class Kernel {
         return $token;
     }
 
-    private function serveMcp(array $server, $raw, $oversize, array $token, $presented, $originChecked) {
+    private function serveMcp(array $server, $raw, $oversize, array $token, $presented) {
         try {
-            if (!$originChecked) { HttpServer::checkOrigin($server, $this->modx); }
             return (new HttpServer($this, $this->modx))->handle($server, $raw, (bool) $oversize, $token, $presented);
         } catch (ApiException $e) {
             return HttpServer::refusal($e);
@@ -177,7 +187,7 @@ final class Kernel {
             ));
         }
         $frame = $this->buildFrame(405, array('ok' => false, 'error' => array('code' => 'method_not_allowed', 'message' => 'Method Not Allowed')));
-        $frame['headers'] = array('Allow: GET, POST');
+        $frame['headers'] = array('Allow: GET, POST, OPTIONS');
         return $frame;
     }
 

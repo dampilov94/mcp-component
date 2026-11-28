@@ -12,7 +12,7 @@ class ModxmcpDraftsGetListProcessor extends modProcessor {
         require_once rtrim($corePath, '/\\') . '/src/autoload.php';
         try {
             $service = new \ModxMCP\Manager\DraftService($this->modx, $this->modx->user);
-            return $this->success('', array('drafts' => $service->drafts()));
+            return $this->success('', array('drafts' => $service->drafts($_SERVER)));
         } catch (Throwable $e) {
             list($message, $object) = \ModxMCP\Manager\HistoryService::errorReport($e);
             return $this->failure($message, $object);

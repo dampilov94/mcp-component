@@ -322,6 +322,15 @@ After alpha3:
   event bindings from the API's element operations and explicit undo.
 - Match pdoTools' chunk and page modes when checking Fenom syntax and references.
   Ordinary templates can contain inline JavaScript when page-wide Fenom is off.
+- Align static write previews, preserve protected files and retain database storage
+  when the automatic static path is outside the writable roots.
+- Return reusable file root IDs, report the line-edit size limit and journal
+  empty-directory operations as informational records.
+- Support CORS for allowed browser origins, report unparsed tags in captured output,
+  and refresh bridge revisions after scoped and batch operations.
+- Track VirtualPage handler body references, protect ClientConfig tables and accept
+  explicit projection aliases in read-only SQL.
+- Show draft share eligibility, trusted proxies and pdoTools/Fenom status in the manager.
 
 Stage 7 — manager:
 

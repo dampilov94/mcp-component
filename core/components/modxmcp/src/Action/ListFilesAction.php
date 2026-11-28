@@ -13,7 +13,7 @@ final class ListFilesAction extends Action {
 
     public function description() {
         return 'List a directory of a media source, or of an installed component\'s code (read-only). '
-            . 'Directories first; each entry has name, type, size and modification time.';
+            . 'Returns the root id and its display label. Directories first; each entry has name, type, size and modification time.';
     }
 
     public function inputSchema() {
@@ -25,9 +25,9 @@ final class ListFilesAction extends Action {
 
     public function outputSchema() {
         return Schema::obj(array(
-            'root' => Schema::str(), 'path' => Schema::str(), 'writable' => Schema::bool(),
+            'root' => Schema::str('Root id, e.g. s3.'), 'label' => Schema::str(), 'path' => Schema::str(), 'writable' => Schema::bool(),
             'entries' => Schema::arr(Schema::obj(array(), array(), true)), 'total' => Schema::int(), 'truncated' => Schema::bool(),
-        ), array('root', 'path', 'entries', 'total', 'truncated'), true);
+        ), array('root', 'label', 'path', 'entries', 'total', 'truncated'), true);
     }
 
     public function run(array $args, Context $context) {
@@ -50,7 +50,7 @@ final class ListFilesAction extends Action {
         });
         $total = count($entries);
         return array(
-            'root' => $root->label, 'path' => $relative, 'writable' => $root->writable,
+            'root' => $root->id, 'label' => $root->label, 'path' => $relative, 'writable' => $root->writable,
             'entries' => array_slice($entries, 0, $limit), 'total' => $total, 'truncated' => $total > $limit,
         );
     }

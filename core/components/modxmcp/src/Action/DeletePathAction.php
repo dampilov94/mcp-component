@@ -15,8 +15,8 @@ final class DeletePathAction extends FileWriteAction {
 
     public function description() {
         return 'Delete a file, or a directory with everything in it, from a media source. Run with dry_run first '
-            . 'to see the files. Their content is kept in the journal, so modx_undo restores them; files over '
-            . 'the journal size limit are deleted but reported as not reversible.';
+            . 'to see the files. The journal lets modx_undo restore files and their parent paths. Empty directories '
+            . 'and files over the journal size limit cannot be restored.';
     }
 
     public function inputSchema() {
@@ -34,10 +34,13 @@ final class DeletePathAction extends FileWriteAction {
         if (is_link($root->path . '/' . $relative)) { throw new ApiException('validation_failed', "'{$relative}' is a symbolic link and cannot be deleted through the API."); }
         if (!file_exists($path)) { throw new ApiException('not_found', "No '{$relative}' in {$root->label}."); }
         $isDir = is_dir($path);
-        $files = $isDir ? $root->filesBelow($context, $relative) : array($relative);
+        $hasEmpty = false;
+        $files = $isDir ? $root->filesBelow($context, $relative, null, 500, $hasEmpty) : array($relative);
+        $emptyOnly = !$files;
+        if ($hasEmpty) { $context->warnings[] = self::EMPTY_DIRECTORY_WARNING; }
         $dry = $this->isDryRun($args, $context);
 
-        list($result, $info) = Writer::run($context, $this->name(), function ($tx) use ($root, $files, $path, $relative, $isDir, $dry) {
+        list($result, $info) = Writer::run($context, $this->name(), function ($tx) use ($root, $files, $path, $relative, $isDir, $dry, $emptyOnly) {
             $bytes = 0;
             foreach ($files as $file) {
                 $state = $tx->touchSubject(new FileSubject($root, $file));
@@ -46,7 +49,7 @@ final class DeletePathAction extends FileWriteAction {
             if ($dry) {
                 return array('result' => array(
                     'files' => array_map(function ($file) { return array('path' => $file, 'op' => 'delete'); }, array_slice($files, 0, 100)),
-                    'count' => count($files), 'bytes' => $bytes, 'directory' => $isDir, 'reversible' => true,
+                    'count' => count($files), 'bytes' => $bytes, 'directory' => $isDir, 'reversible' => !$emptyOnly,
                 ));
             }
             foreach ($files as $file) {
@@ -55,10 +58,11 @@ final class DeletePathAction extends FileWriteAction {
             }
             if ($isDir) { self::removeEmptyTree($path); }
             FileSubject::pruneEmptyDirectories(dirname($path), $root->path);
-            return array('result' => array(), 'summary' => "delete {$relative}" . ($isDir ? ' (' . count($files) . ' files)' : ''));
+            $note = $emptyOnly ? ' (empty directory)' : ($isDir ? ' (' . count($files) . ' files)' : '');
+            return array('result' => array(), 'summary' => "delete {$relative}" . $note, 'informational' => $emptyOnly);
         }, $dry);
         if ($dry) { return $this->plan($context, $result); }
-        return $this->filesWritten($info);
+        return $this->filesWritten($info, !$emptyOnly);
     }
 
     /** Remove a directory tree that no longer holds files. */
@@ -66,6 +70,6 @@ final class DeletePathAction extends FileWriteAction {
         foreach (array_diff((array) scandir($dir), array('.', '..')) as $name) {
             if (is_dir($dir . '/' . $name) && !is_link($dir . '/' . $name)) { self::removeEmptyTree($dir . '/' . $name); }
         }
-        @rmdir($dir);
+        if (!@rmdir($dir)) { throw new \RuntimeException('Cannot remove the directory.'); }
     }
 }

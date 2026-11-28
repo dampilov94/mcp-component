@@ -64,6 +64,9 @@ final class UpdateAction extends WriteAction {
             Objects::assertRevision($context, $kind, $id, $before, $args);
             if (!$dry) { Objects::assertNotOpen($context, $kind, $id, $args); }
             list($columns, $relations) = $kind->prepareUpdate($context, $before['fields'], $columns, $relations);
+            if ($dry && $columns && isset($kind->fields()['static'])) {
+                Objects::assertStaticWrite($context, $kind, Objects::resolveKey($context, $kind, $id), $columns);
+            }
             Objects::lint($context, $kind, $columns, !empty($args['skip_lint']));
             if ($dry) {
                 $would = array();

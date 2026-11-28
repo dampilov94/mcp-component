@@ -31,6 +31,9 @@ function mockSite() {
     tool("edit_file", { inputSchema: object({ source: { type: "integer" }, root: { type: "string" }, path: { type: "string" }, expected_revision: { type: "string" } }),
       effect: { read_only: false, destructive: true, reversible: true, open_world: false } }),
     tool("undo", { inputSchema: object({ confirm: { type: "boolean" } }), effect: { read_only: false, destructive: true, reversible: true, open_world: false } }),
+    tool("bulk_resources", { inputSchema: object({ dry_run: { type: "boolean" } }), effect: { read_only: false } }),
+    tool("replace", { effect: { read_only: false } }),
+    tool("invoke", { inputSchema: object({ op: { type: "string" } }), effect: { read_only: false } }),
     tool("update", {
       inputSchema: object({ kind: { type: "string" }, id: { type: "integer" }, key: { type: "string" }, expected_revision: { type: "string" } }, ["kind"]),
       effect: { read_only: false, destructive: true, reversible: true, open_world: false },
@@ -79,6 +82,13 @@ function mockSite() {
           return ok({ root: "s3", path: "css/site.css", revision: "file-edited" });
         case "undo":
           return ok({ performed: true });
+        case "bulk_resources":
+          return ok({ dry_run: body.args.dry_run === true, objects: [{ id: 91, revision: "after-bulk" }] });
+        case "replace":
+          return ok({ objects: [{ kind: "chunk", id: 92, revision: "after-replace" }] });
+        case "invoke":
+          return body.args.op === "rename" ? ok({ renamed: { kind: "chunk", id: 92 }, changeset_id: 10 })
+            : ok({ applied: true, original_id: 91, draft_id: 93, changeset_id: 11 });
         case "update":
           // Object 7 (by id) and the setting "s7" (by key) are the two objects the mock tracks revisions for.
           if ((body.args.id === 7 || body.args.key === "s7") && body.args.expected_revision !== state.revision) {
@@ -119,7 +129,7 @@ test("bridge serves the site's manifest and proxies calls", async (t) => {
 
   await t.test("tools are built from the manifest", async () => {
     const { tools } = await client.listTools();
-    assert.deepEqual(tools.map((item) => item.name), ["modx_site_info", "modx_help", "modx_describe", "modx_get", "modx_read_file", "modx_write_file", "modx_edit_file", "modx_undo", "modx_update"]);
+    assert.deepEqual(tools.map((item) => item.name), ["modx_site_info", "modx_help", "modx_describe", "modx_get", "modx_read_file", "modx_write_file", "modx_edit_file", "modx_undo", "modx_bulk_resources", "modx_replace", "modx_invoke", "modx_update"]);
     const read = tools.find((item) => item.name === "modx_site_info");
     assert.equal(read.annotations.readOnlyHint, true);
     assert.equal(read.inputSchema.properties._request_id, undefined);
@@ -237,6 +247,31 @@ test("bridge serves the site's manifest and proxies calls", async (t) => {
     assert.equal(conflict.isError, true);
     assert.match(conflict.content[0].text, /revision_conflict/);
     assert.equal((await update({})).isError, true, "the stale revision was forgotten, so the write is refused again");
+    assert.equal(sent(), undefined);
+  });
+
+  await t.test("batch edits refresh revisions and draft apply and rename forget superseded states", async () => {
+    const run = (action, args = {}) => client.callTool({ name: `modx_${action}`, arguments: args });
+    const resource = { kind: "resource", id: 91 };
+    const chunk = { kind: "chunk", id: 92 };
+    const sent = () => site.state.requests.at(-1).args.expected_revision;
+    await run("get", resource);
+    await run("bulk_resources", { dry_run: true });
+    await run("update", resource);
+    assert.equal(sent(), site.state.revision);
+    await run("bulk_resources");
+    await run("update", resource);
+    assert.equal(sent(), "after-bulk");
+    await run("replace");
+    await run("update", chunk);
+    assert.equal(sent(), "after-replace");
+    await run("get", resource);
+    await run("invoke", { op: "apply_draft" });
+    await run("update", resource);
+    assert.equal(sent(), undefined);
+    await run("get", chunk);
+    await run("invoke", { op: "rename" });
+    await run("update", chunk);
     assert.equal(sent(), undefined);
   });
 

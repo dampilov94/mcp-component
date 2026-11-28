@@ -16,6 +16,7 @@ final class Overview {
         'history_track_manager' => 'bool',
         'lint_php'              => 'bool',
         'require_https'         => 'bool',
+        'trusted_proxies'       => 'text',
         'allowed_ips'           => 'text',
         'allow_root_filesystem_read' => 'bool',
         'debug'                 => 'bool',

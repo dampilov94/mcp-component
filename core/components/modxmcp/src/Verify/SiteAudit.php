@@ -305,7 +305,8 @@ final class SiteAudit {
 
     /** missing_element and unused_element come from the dependency graph's own summary. */
     private function graphChecks() {
-        $graph = (new GraphBuilder($this->modx))->build(array('format' => 'summary'));
+        $graph = (new GraphBuilder($this->modx))->build(array('format' => 'summary',
+            'include_virtualpage' => $this->context->capabilities->groupBlockReason('virtualpage', $this->context->token) === null));
         $stats = $graph['stats'];
         $byType = $stats['by_type'];
         if ($this->wants('missing_element')) {

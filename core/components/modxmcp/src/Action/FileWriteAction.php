@@ -5,6 +5,8 @@ use ModxMCP\Schema;
 
 /** Shared result shape of the file-changing tools. */
 abstract class FileWriteAction extends WriteAction {
+    protected const EMPTY_DIRECTORY_WARNING = 'Undo restores files and their parent paths. Empty directories are outside the file journal.';
+
     public function group() { return 'files'; }
 
     public function outputSchema() {
@@ -17,9 +19,8 @@ abstract class FileWriteAction extends WriteAction {
     }
 
     /** Result from the transaction's commit info. */
-    protected function filesWritten(array $info) {
+    protected function filesWritten(array $info, bool $reversible = true) {
         $files = array();
-        $reversible = true;
         foreach ($info['changes'] as $change) {
             if ($change['kind'] !== 'file') { continue; }
             $files[] = array('path' => substr($change['id'], strpos($change['id'], ':') + 1), 'op' => $change['op'], 'revision' => $change['revision']);

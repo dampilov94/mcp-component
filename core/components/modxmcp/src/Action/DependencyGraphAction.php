@@ -31,6 +31,7 @@ final class DependencyGraphAction extends Action {
             'focus' => array('type' => array('object', 'null')), 'error' => Schema::str()), array('stats'), true);
     }
     public function run(array $args, Context $context) {
+        $args['include_virtualpage'] = $context->capabilities->groupBlockReason('virtualpage', $context->token) === null;
         return (new GraphBuilder($context->modx))->build($args);
     }
 }

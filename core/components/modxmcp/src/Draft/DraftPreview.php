@@ -25,6 +25,10 @@ final class DraftPreview {
         return (is_int($value) || is_string($value)) && preg_match('/^[1-9][0-9]{0,9}$/D', (string) $value) && $value <= 4294967295;
     }
 
+    public function shareable($draftId): bool {
+        return $this->load($draftId) !== null;
+    }
+
     public function issue($draftId, $now = null) {
         $now = $now ?? time();
         $data = $this->load($draftId);

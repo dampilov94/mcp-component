@@ -2,7 +2,6 @@
 namespace ModxMCP\Kind;
 
 use ModxMCP\ApiException;
-use ModxMCP\Context;
 use ModxMCP\Manager\Recorder;
 
 final class PluginKind extends Kind {
@@ -58,16 +57,7 @@ final class PluginKind extends Kind {
         }
     }
 
-    public function operations() {
-        $operations = $this->staticOperations();
-        $operations['make_static']['preflight'] = 'preflightMakeStatic';
-        return $operations;
-    }
-
-    public function preflightMakeStatic(Context $context, $object, array $args): array {
-        $this->assertObjectWritable($context->modx, $object, 'make_static');
-        return array();
-    }
+    public function operations() { return $this->staticOperations(); }
 
     public function relationSpecs() {
         return array(

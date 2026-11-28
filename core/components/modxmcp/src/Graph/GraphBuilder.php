@@ -127,6 +127,21 @@ final class GraphBuilder {
             }
         }
 
+        $handlers = ($data['include_virtualpage'] ?? true) ? IntegrationReferences::dynamicHandlers($this->modx) : array();
+        foreach ($handlers as $handler) {
+            $id = (int) $handler->get('id');
+            $name = (string) $handler->get('name');
+            if ($name === '' || isset($index['vp_handler'][$name])) { continue; }
+            $i = count($nodes);
+            $nodes[] = array('i' => $i, 'type' => 'vp_handler', 'id' => $id, 'name' => $name, 'category' => null, 'static' => false);
+            $index['vp_handler'][$name] = $i;
+            $nodeByTypeId['vp_handler'][$id] = $i;
+            $refs = $this->sourceReferences((string) $handler->get('content'), 'resource');
+            $entry = (int) $handler->get('entry');
+            if (isset($nodeByTypeId['template'][$entry])) { $edges[$i . '|' . $nodeByTypeId['template'][$entry] . '|template'] = array($i, $nodeByTypeId['template'][$entry], 'template'); }
+            $sources[$i] = $refs;
+        }
+
         // --- Edges from the scanned references. ---
         $linkedResources = array();
         foreach ($sources as $from => $refs) {
@@ -364,7 +379,7 @@ final class GraphBuilder {
         // tables. Say so, so nothing deletes on this list alone.
         $orphanNote = 'Orphans are CANDIDATES, not proof. Checked: element content, element default'
             . ' properties, named property sets, system settings, miniShop2 order-status e-mails,'
-            . ' template↔TV attachment' . ($verified ? ', resource content' : '') . ', MIGX configuration and VirtualPage entry references, Fenom calls in chunks and templates (when pdoTools is installed)'
+            . ' template↔TV attachment' . ($verified ? ', resource content' : '') . ', MIGX configuration and VirtualPage references, Fenom calls where enabled by pdoTools'
             . '. An add-on can still reference an element from its own tables, and dynamic names'
             . ' ($modx->getChunk($var)) are invisible. Confirm with modx_delete {dry_run:true}.';
 

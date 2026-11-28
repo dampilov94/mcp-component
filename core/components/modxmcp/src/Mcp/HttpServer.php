@@ -25,6 +25,8 @@ final class HttpServer {
     /** What a request without MCP-Protocol-Version is taken for (2025-06-18 transports). */
     const DEFAULT_VERSION = '2025-03-26';
     private const REQUEST_ID_BYTES = 16;
+    private const CORS_REQUEST_HEADERS = array('Accept', 'Content-Type', 'X-MCP-Token', 'Authorization',
+        'MCP-Protocol-Version', 'Mcp-Session-Id', 'Mcp-Method', 'Mcp-Name');
 
     private static $legacyMethods = array('ping', 'tools/list', 'tools/call', 'prompts/list', 'prompts/get', 'resources/list', 'resources/read', 'resources/templates/list');
 
@@ -61,14 +63,49 @@ final class HttpServer {
     /** The site's own origin or a listed one; a request without Origin (command-line clients) passes. */
     public static function checkOrigin(array $server, \modX $modx) {
         if (!isset($server['HTTP_ORIGIN'])) { return; }
-        $origin = self::normalizeOrigin($server['HTTP_ORIGIN']);
+        if (self::allowedOrigin($server, $modx) === null) {
+            throw new ApiException('origin_not_allowed', 'Forbidden: the Origin is not allowed (modxmcp.allowed_origins).', array(), 403);
+        }
+    }
+
+    private static function allowedOrigin(array $server, \modX $modx) {
+        $header = self::header($server, 'Origin');
+        // A request Origin is a serialized origin, unlike the configured site URL which may have a path.
+        if ($header === null || !preg_match('~^https?://(?:[a-z0-9.\-]+|\[[0-9a-f:.]+\])(?::[0-9]+)?$~iD', $header)) { return null; }
+        $origin = self::normalizeOrigin($header);
         $allowed = array(self::normalizeOrigin((string) $modx->getOption('site_url')));
         foreach (explode(',', (string) $modx->getOption('modxmcp.allowed_origins', null, '')) as $item) {
             $allowed[] = self::normalizeOrigin($item);
         }
-        if ($origin === null || !in_array($origin, $allowed, true)) {
-            throw new ApiException('origin_not_allowed', 'Forbidden: the Origin is not allowed (modxmcp.allowed_origins).', array(), 403);
+        return $origin !== null && in_array($origin, $allowed, true) ? $header : null;
+    }
+
+    public static function corsHeaders(array $server, \modX $modx): array {
+        $headers = array('Vary: Origin');
+        $origin = self::allowedOrigin($server, $modx);
+        if ($origin !== null) {
+            $headers[] = 'Access-Control-Allow-Origin: ' . $origin;
+            $headers[] = 'Access-Control-Expose-Headers: Mcp-Session-Id, X-MCP-Replayed';
         }
+        return $headers;
+    }
+
+    public static function preflight(array $server, \modX $modx): array {
+        self::checkOrigin($server, $modx);
+        if (self::header($server, 'Access-Control-Request-Method') !== 'POST' || !isset($server['HTTP_ORIGIN'])) {
+            return self::methodNotAllowed();
+        }
+        $allowed = array_map('strtolower', self::CORS_REQUEST_HEADERS);
+        $requested = self::header($server, 'Access-Control-Request-Headers');
+        if ($requested !== null && $requested !== '') {
+            foreach (explode(',', strtolower($requested)) as $header) {
+                if (!in_array(trim($header), $allowed, true)) {
+                    throw new ApiException('validation_failed', 'The preflight requested an unsupported header.');
+                }
+            }
+        }
+        return array('status' => 204, 'body' => '', 'headers' => array('Access-Control-Allow-Methods: POST',
+            'Access-Control-Allow-Headers: ' . implode(', ', self::CORS_REQUEST_HEADERS)));
     }
 
     /** scheme://host[:port] in lower case without a default port, or null. */
@@ -83,7 +120,7 @@ final class HttpServer {
     }
 
     public static function methodNotAllowed() {
-        return self::frame(405, self::errorDocument(null, new RpcError(RpcError::INVALID_REQUEST, 'Method Not Allowed', 405, array('code' => 'method_not_allowed'))), array('Allow: POST'));
+        return self::frame(405, self::errorDocument(null, new RpcError(RpcError::INVALID_REQUEST, 'Method Not Allowed', 405, array('code' => 'method_not_allowed'))), array('Allow: POST, OPTIONS'));
     }
 
     /** A refusal before the MCP handler ran (disabled, HTTPS, IP, Origin, token): a JSON-RPC error with the HTTP status. */

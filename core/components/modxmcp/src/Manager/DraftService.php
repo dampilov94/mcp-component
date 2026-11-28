@@ -22,12 +22,14 @@ final class DraftService {
     }
 
     /** @return array[] the open drafts (the result of list_drafts), each with the manager's own links to edit the page */
-    public function drafts() {
+    public function drafts(array $server = array()) {
         $result = $this->run('list_drafts', array());
         $url = rtrim((string) $this->modx->getOption('manager_url'), '/') . '/';
+        $preview = self::shareEndpoint($this->modx, $server) !== null ? new DraftPreview($this->modx) : null;
         foreach ($result['drafts'] as $index => $draft) {
             $result['drafts'][$index]['edit_url'] = $url . '?a=resource/update&id=' . $draft['original_id'];
             $result['drafts'][$index]['edit_draft_url'] = $url . '?a=resource/update&id=' . $draft['draft_id'];
+            $result['drafts'][$index]['shareable'] = $preview !== null && $preview->shareable($draft['draft_id']);
         }
         return $result['drafts'];
     }

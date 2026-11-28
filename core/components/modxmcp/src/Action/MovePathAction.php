@@ -15,7 +15,7 @@ final class MovePathAction extends FileWriteAction {
 
     public function description() {
         return 'Rename or move a file or a whole directory within one media source. The target must not exist. '
-            . 'Journaled as one changeset, so modx_undo moves everything back.';
+            . 'The journal lets modx_undo move files back and recreate their parent paths. A move of an empty directory cannot be undone.';
     }
 
     public function inputSchema() {
@@ -38,14 +38,17 @@ final class MovePathAction extends FileWriteAction {
         if (strpos($to . '/', $from . '/') === 0) { throw new ApiException('validation_failed', 'A directory cannot be moved into itself.'); }
 
         $pairs = array();
+        $hasEmpty = false;
         if (is_dir($fromPath)) {
-            foreach ($root->filesBelow($context, $from, $to) as $file) { $pairs[$file] = $to . substr($file, strlen($from)); }
+            foreach ($root->filesBelow($context, $from, $to, 500, $hasEmpty) as $file) { $pairs[$file] = $to . substr($file, strlen($from)); }
         } else {
             $pairs[$from] = $to;
         }
+        $emptyOnly = !$pairs;
+        if ($hasEmpty) { $context->warnings[] = self::EMPTY_DIRECTORY_WARNING; }
         $dry = $this->isDryRun($args, $context);
 
-        list($result, $info) = Writer::run($context, $this->name(), function ($tx) use ($root, $pairs, $fromPath, $toPath, $from, $to, $dry) {
+        list($result, $info) = Writer::run($context, $this->name(), function ($tx) use ($root, $pairs, $fromPath, $toPath, $from, $to, $dry, $emptyOnly) {
             foreach ($pairs as $old => $new) {
                 $tx->touchSubject(new FileSubject($root, $old));
                 $tx->touchSubject(new FileSubject($root, $new));
@@ -53,15 +56,15 @@ final class MovePathAction extends FileWriteAction {
             if ($dry) {
                 $files = array();
                 foreach ($pairs as $old => $new) { $files[] = array('path' => $old, 'to' => $new); }
-                return array('result' => array('files' => $files, 'reversible' => true));
+                return array('result' => array('files' => $files, 'reversible' => !$emptyOnly));
             }
             $parent = dirname($toPath);
             if (!is_dir($parent) && !@mkdir($parent, 0755, true) && !is_dir($parent)) { throw new \RuntimeException('Cannot create the target directory.'); }
             if (!@rename($fromPath, $toPath)) { throw new \RuntimeException("Cannot move '{$from}'."); }
             FileSubject::pruneEmptyDirectories(dirname($fromPath), $root->path);
-            return array('result' => array(), 'summary' => "move {$from} to {$to}");
+            return array('result' => array(), 'summary' => "move {$from} to {$to}" . ($emptyOnly ? ' (empty directory)' : ''), 'informational' => $emptyOnly);
         }, $dry);
         if ($dry) { return $this->plan($context, $result); }
-        return $this->filesWritten($info);
+        return $this->filesWritten($info, !$emptyOnly);
     }
 }

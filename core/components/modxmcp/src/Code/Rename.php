@@ -3,11 +3,13 @@ namespace ModxMCP\Code;
 
 use ModxMCP\ApiException;
 use ModxMCP\Context;
+use ModxMCP\Graph\IntegrationReferences;
 use ModxMCP\Journal\Snapshot;
 use ModxMCP\Kind\Kind;
 use ModxMCP\Kind\Objects;
 use ModxMCP\Kind\PluginKind;
 use ModxMCP\Kind\Properties;
+use ModxMCP\Kind\StaticPath;
 use ModxMCP\Write\Transaction;
 
 /**
@@ -44,6 +46,7 @@ final class Rename {
     /** The plan: what would be renamed and rewritten, and what is left to a person. */
     public static function plan(Context $context, Kind $kind, $object, $newName) {
         $newName = self::checkName($kind, $object, $newName);
+        Objects::assertStaticWrite($context, $kind, $object, array($kind->column($kind->nameField()) => $newName));
         $old = (string) $kind->value($object, $kind->nameField());
         $found = self::collect($context, $kind, $object, $old, $newName);
         $references = array();
@@ -108,6 +111,7 @@ final class Rename {
             if ($state === null || Snapshot::revision($state) !== $expected[$key]) { $changed[] = $key; }
         }
         if ($changed) { throw new ApiException('revision_conflict', 'Reviewed objects changed. Run the operation without confirm again.', array('changed' => $changed)); }
+        Objects::assertStaticWrite($context, $kind, Objects::resolveKey($context, $kind, $id), array($kind->column($kind->nameField()) => $newName));
         // One changeset: an object that is open in the manager stops all of it.
         foreach ($planned as $target) { Objects::assertNotOpen($context, $target['kind'], $target['id'], $args); }
 
@@ -167,7 +171,7 @@ final class Rename {
         $targets = array();
         $manual = array();
         $notes = array();
-        $fenom = array('chunk' => Fenom::active($modx), 'template' => Fenom::active($modx, 'template'));
+        $fenom = array('chunk' => Fenom::active($modx), 'template' => Fenom::active($modx, 'template'), 'vp_handler' => Fenom::active($modx, 'resource'));
         $pattern = in_array(true, $fenom, true) ? Fenom::syntaxOf($modx) : Fenom::SYNTAX;
 
         $addManual = function (Kind $holder, $id, $name, $field, array $items) use (&$manual) {
@@ -196,14 +200,24 @@ final class Rename {
             foreach (CodeSearch::objects($context, $holder, $old) as $entry) {
                 list($holderObject, $content) = $entry;
                 $field = $holder->codeField();
-                $blocked = $content[3] || $content[4];
-                $text = $blocked ? (string) $holderObject->get($holder->column($field)) : $content[0];
+                $unreadable = $content[3] || $content[4];
+                $blocked = $unreadable || ($content[1] && !StaticPath::writable($modx, $content[2]));
+                $text = $unreadable ? (string) $holderObject->get($holder->column($field)) : $content[0];
                 if (!self::mentions($text, $old)) { continue; }
                 $recorder = $holder instanceof PluginKind && PluginKind::isRecorder($holderObject->get('name'));
-                $why = $content[4] ? 'The static file is outside modxmcp.static_roots (or protected); it was not read, so the copy in the database was checked. Change the file by hand.'
-                    : 'The static file is missing; the copy in the database was checked.';
+                $why = $content[3] ? 'The static file is missing; the copy in the database was checked.'
+                    : 'The static file is outside the writable roots or protected from writes. Review the reference in MODX.';
                 $documents[] = array('kind' => $holder, 'object' => $holderObject, 'field' => $field, 'text' => $text, 'blocked' => $blocked || $recorder,
                     'why' => $recorder ? PluginKind::RECORDER_ERROR : $why);
+            }
+        }
+        $handlerKind = self::writable($context, 'vp_handler');
+        if ($handlerKind) {
+            foreach (IntegrationReferences::dynamicHandlers($modx) as $handler) {
+                $text = (string) $handler->get('content');
+                if (self::mentions($text, $old)) {
+                    $documents[] = array('kind' => $handlerKind, 'object' => $handler, 'field' => 'content', 'text' => $text, 'blocked' => false);
+                }
             }
         }
         $placeholderHolders = $what === 'tv' ? self::linkedToTv($context, $documents, $selfId, $old) : array();
@@ -234,6 +248,8 @@ final class Rename {
                 if (!$holder) { continue; }
                 foreach ($modx->getCollection($class) as $holderObject) {
                     $recorder = $holder instanceof PluginKind && PluginKind::isRecorder($holderObject->get('name'));
+                    $readOnlyStatic = isset($holder->fields()['static']) && $holderObject->get('static')
+                        && !StaticPath::writable($modx, StaticPath::resolve($modx, $holderObject));
                     $stored = Properties::stored($holderObject);
                     $changes = array();
                     $other = array();
@@ -241,6 +257,8 @@ final class Rename {
                         if (!isset($entry['value']) || !is_scalar($entry['value']) || trim((string) $entry['value']) !== $old) { continue; }
                         if ($recorder) {
                             $other[] = array('line' => 0, 'text' => $propertyName . ' = ' . $entry['value'], 'reason' => PluginKind::RECORDER_ERROR);
+                        } elseif ($readOnlyStatic) {
+                            $other[] = array('line' => 0, 'text' => $propertyName . ' = ' . $entry['value'], 'reason' => 'The static file is protected from writes.');
                         } elseif (preg_match(ReferenceRewriter::TEMPLATE_KEY, (string) $propertyName)) {
                             $stored[$propertyName]['value'] = $newName;
                             $changes[] = array('where' => 'property ' . $propertyName, 'old' => (string) $entry['value'], 'new' => $newName, 'via' => 'property');

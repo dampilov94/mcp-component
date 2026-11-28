@@ -64,6 +64,9 @@ final class EditCodeAction extends WriteAction {
                 throw new ApiException('validation_failed', 'The static file of this element is outside modxmcp.static_roots. Point it at a file inside the roots (modx_update) before editing its code.');
             }
             $column = $kind->column($field);
+            if (!empty($before['fields']['static'])) {
+                Objects::assertStaticWrite($context, $kind, Objects::resolveKey($context, $kind, $id), array($column => $before['fields'][$column]));
+            }
             list($content, $linesBefore, $linesAfter) = LineEdit::apply($before['fields'][$column], $args['edits']);
             $lines = array('total_lines_before' => $linesBefore, 'total_lines_after' => $linesAfter, 'edits_applied' => count($args['edits']));
             Objects::lint($context, $kind, array($column => $content), !empty($args['skip_lint']));

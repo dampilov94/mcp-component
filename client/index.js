@@ -106,13 +106,31 @@ function rootSource(root) {
 }
 
 function rememberRevisions(tool, args, result) {
+  if (result.dry_run === true) return;
   if (tool.action === "undo" && result.performed === true) {
     seenRevisions.clear();   // an undo moves any number of objects to older states
     return;
   }
+  if (tool.action === "invoke") {
+    if (args.op === "rename" && result.renamed && result.changeset_id != null) {
+      // The response names the renamed object, but not every object or static file it rewrote.
+      seenRevisions.clear();
+    } else if (args.op === "apply_draft" && result.applied === true) {
+      for (const id of [result.original_id, result.draft_id]) {
+        if (Number.isInteger(id)) seenRevisions.delete(revisionKey("resource", id));
+      }
+    }
+  }
+  if ((tool.action === "bulk_resources" || tool.action === "replace") && Array.isArray(result.objects)) {
+    for (const object of result.objects) {
+      const key = trackedKey(tool.action === "bulk_resources" ? { ...object, kind: "resource" } : object);
+      if (!key) continue;
+      if (typeof object.revision === "string") seenRevisions.set(key, object.revision);
+      else seenRevisions.delete(key);
+    }
+  }
   const fileSource = Number.isInteger(args.source) ? args.source : (rootSource(args.root) ?? rootSource(result.root));
   if (fileSource !== null) {
-    if (result.dry_run === true) return;
     const files = tool.action === "read_file" || tool.action === "edit_file" ? [result] : result.files;
     if (Array.isArray(files)) {
       for (const file of files) {
@@ -126,7 +144,7 @@ function rememberRevisions(tool, args, result) {
   const tracked = trackedKey(result);
   if (tracked === null) return;
   if (result.deleted === true || typeof result.revision !== "string") seenRevisions.delete(tracked);
-  else if (result.dry_run !== true) seenRevisions.set(tracked, result.revision);
+  else seenRevisions.set(tracked, result.revision);
 }
 
 function validManifestTool(tool) {

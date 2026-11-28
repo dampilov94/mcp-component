@@ -501,7 +501,12 @@ abstract class Kind {
     /** Shared operation declaration for the four static-capable code kinds. */
     protected function staticOperations() {
         return array('make_static' => array('description' => 'Move database code into a managed static file.',
-            'read_only' => false, 'needs_object' => true, 'input' => Schema::obj(), 'handler' => 'opMakeStatic'));
+            'read_only' => false, 'needs_object' => true, 'input' => Schema::obj(), 'preflight' => 'preflightMakeStatic', 'handler' => 'opMakeStatic'));
+    }
+    public function preflightMakeStatic(Context $context, $object, array $args): array {
+        $this->assertObjectWritable($context->modx, $object, 'make_static');
+        StaticFiles::assertConversionAllowed($context, $this, $object);
+        return array();
     }
     public function opMakeStatic(Context $context, Transaction $tx, $object, array $args): array {
         return StaticFiles::makeStatic($context, $tx, $this, $this->keyOf($object));

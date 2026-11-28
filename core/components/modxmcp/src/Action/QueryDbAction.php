@@ -30,7 +30,7 @@ final class QueryDbAction extends Action {
      * Refused for every token: API token hashes, password hashes and live sessions. No tool
      * returns these, so neither may the escape hatch (users are read with the kind "user").
      */
-    const SECRET_TABLES = array('modxmcp_tokens', 'users', 'user_attributes', 'session');
+    const SECRET_TABLES = array('modxmcp_tokens', 'users', 'user_attributes', 'session', 'clientconfig_setting', 'clientconfig_context_value');
     /** Schemas that expose other accounts and other sessions' statements. */
     const SYSTEM_SCHEMAS_ALL = array('mysql', 'performance_schema', 'sys');
 
@@ -181,6 +181,7 @@ final class QueryDbAction extends Action {
                     throw new ApiException('validation_failed', strtoupper($value) . ' is not allowed in the query.');
                 }
                 if ($type === 'word' || $type === 'qword' || $type === 'dq') {
+                    if (self::isProjectionName($tokens, $index, $depth)) { continue; }
                     // A quoted name may hold a dotted path ("`db.table`"), so test its parts too.
                     $names = array($value);
                     if ($type !== 'word' && strpos($value, '.') !== false) { $names = array_merge($names, explode('.', $value)); }
@@ -193,12 +194,37 @@ final class QueryDbAction extends Action {
         return $result;
     }
 
+    /** Recognize explicit AS aliases and bare column names in SELECT items. */
+    private static function isProjectionName(array $tokens, int $index, int $depth): bool {
+        $previous = $tokens[$index - 1] ?? null;
+        $next = $tokens[$index + 1] ?? null;
+        if (!$previous || $previous[2] !== $depth) { return false; }
+        $alias = $previous[0] === 'word' && $previous[1] === 'as';
+        $firstColumn = $previous[0] === 'word' && $previous[1] === 'select';
+        if (!$alias && !$firstColumn && !($previous[0] === 'sym' && $previous[1] === ',')) { return false; }
+        if ($next && !($next[0] === 'sym' && ($next[1] === ',' || $next[1] === ')'))
+            && !($next[0] === 'word' && in_array($next[1], array('as', 'from', 'where', 'group', 'having', 'order', 'limit', 'union', 'intersect', 'except'), true))) {
+            return false;
+        }
+        if (!$alias && (strpos($tokens[$index][1], '.') !== false || in_array($tokens[$index][1], self::SYSTEM_SCHEMAS_ALL, true))) { return false; }
+        if ($firstColumn) { return true; }
+        for ($i = $index - 2; $i >= 0 && $tokens[$i][2] >= $depth; --$i) {
+            list($type, $word, $level) = $tokens[$i];
+            if ($level !== $depth) { continue; }
+            if ($type === 'sym' && $word === '(') { return false; }
+            if ($type !== 'word') { continue; }
+            if ($word === 'select') { return true; }
+            if (in_array($word, array('from', 'join', 'where', 'group', 'having', 'order', 'limit', 'union', 'intersect', 'except', 'with', 'into'), true)) { return false; }
+        }
+        return false;
+    }
+
     /** Credential tables and system schemas. */
     private static function checkName($name, $prefix) {
         $prefixes = array_unique(array('', mb_strtolower($prefix, 'UTF-8'), 'modx_'));
         foreach (self::SECRET_TABLES as $table) {
             foreach ($prefixes as $p) {
-                if ($name === $p . $table) { throw new ApiException('forbidden_scope', "The table {$p}{$table} holds password or token hashes or sessions; no token may query it (read users with modx_list {kind: \"user\"})."); }
+                if ($name === $p . $table) { throw new ApiException('forbidden_scope', "The table {$p}{$table} can contain credentials or private session data; no token may query it directly."); }
             }
         }
         if (in_array($name, self::SYSTEM_SCHEMAS_ALL, true)) { throw new ApiException('forbidden_scope', "The schema {$name} is not available to modx_query_db."); }

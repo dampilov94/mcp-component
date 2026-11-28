@@ -52,6 +52,9 @@ by lines.
 New chunks, snippets, templates and plugins are static by default, with files under
 `core/elements/`; edit their code through the same object and code tools.
 `modx_invoke {kind, id, op: "make_static"}` converts an existing element.
+When write roots exclude the managed path, new elements stay in the database. For an
+existing static element outside the writable roots, change its path or switch off `static`
+before editing its other fields.
 The packaged `modxMCP` plugin is read-only through the element tools. Maintain its code
 and event bindings from MODX or through a package update.
 Use the plugin and property-set kinds to change ordinary plugins and their links.
@@ -214,8 +217,12 @@ scenarios it can carry out.
 - File tools and static elements cannot write modxMCP's files, MODX core files or server
   configuration. Writing in installed component directories through a media source requires
   `develop`. File tools refuse writes through symbolic links.
-- File changes are journaled and undone like object changes; `modx_delete_path` on a
-  directory keeps every file it removed. Use `dry_run` first.
+- `modx_list_files` returns a root ID in `root` and a readable name in `label`. Pass a
+  media-source root ID to `modx_edit_file`. Reads report `line_edit_max_bytes` alongside
+  the file size so a client can check the size before doing a line edit.
+- Undo restores journaled files and the directories they need. Empty directory trees
+  are reported as irreversible, and empty branches within a file tree are not restored.
+  Use `dry_run` first.
 - Writing `.php` and other server-executed files needs the `develop` scope and the PHP must
   parse. Binary content is passed with `encoding: "base64"`.
 - Code of chunks, snippets, templates and plugins is edited with the object tools even when
@@ -357,7 +364,9 @@ newly protected key can prevent restoration. Create and manage definitions in Cl
   `modxmcp.allow_run`, needs the `develop` scope and really executes the code: what the code
   changes on the site is not journaled and `modx_undo` cannot revert it. An error thrown by the
   code comes back as `ok: false` with type, message and line. A snippet's echo and return value
-  are joined in `output`, as MODX does. Use `dry_run: true` to see what would run.
+  may arrive together in `output` from MODX. `echoed` contains text captured by the
+  runner's outer buffer. Unparsed tags from that buffer carry `source: "echoed"` and
+  line numbers relative to it. Use `dry_run: true` to see what would run.
 - `modx_read_log` returns the tail of the MODX error log and an `end_offset`. Read it
   before a risky change, then call it with `after_offset` afterwards to see only new errors.
   A warning repeated on every request floods the tail: `dedupe: true` folds equal entries into

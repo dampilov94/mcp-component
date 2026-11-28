@@ -42,6 +42,9 @@ arrays (edge kind `fenom`, or `property` for the arrays) and `makeUrl(id)` / `id
 built at run time is invisible. Chunks use `pdotools_fenom_default`. Templates also require
 `pdotools_fenom_parser`.
 
+Dynamic VirtualPage handlers appear as `vp_handler` nodes. Their body references also
+appear in usage searches and rename plans when the VirtualPage group is available.
+
 `modx_find_usages` gives matching source lines and structural counts for one object; the
 graph gives connections and neighborhoods. Both use textual heuristics rather than executing code.
 

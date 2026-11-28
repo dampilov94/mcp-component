@@ -204,6 +204,20 @@ final class Usages {
                     $structural[$label]['matches'][] = array('text' => $ref['field'], 'via' => $ref['source']);
                 }
             }
+            if ($patterns && !$truncated && self::readable($context, 'vp_handler')) {
+                foreach (IntegrationReferences::dynamicHandlers($context->modx) as $handler) {
+                    list($count, $matches) = self::matches((string) $handler->get('content'), $unicode, $patterns);
+                    if (!$count) { continue; }
+                    $handlerId = (int) $handler->get('id');
+                    $label = 'vp_handler #' . $handlerId;
+                    if (!isset($structural[$label]) && count($structural) === $limit) { $truncated = true; break; }
+                    $entry = $structural[$label] ?? array('kind' => 'vp_handler', 'id' => $handlerId, 'name' => (string) $handler->get('name'),
+                        'static' => false, 'match_count' => 0, 'matches' => array());
+                    $entry['match_count'] += $count;
+                    $entry['matches'] = array_slice(array_merge($entry['matches'], $matches), 0, 5);
+                    $structural[$label] = $entry;
+                }
+            }
             $usages = array_values($structural);
         }
         if ($patterns && !$truncated) {

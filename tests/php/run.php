@@ -4817,7 +4817,10 @@ $e = throws('query_db: invoking the action directly still requires admin', ApiEx
     (new QueryDbAction())->run(array('sql' => 'SELECT 1'), $xNonAdmin);
 });
 check('query_db: direct non-admin execution is forbidden', $e && $e->errorCode === 'forbidden_scope');
-$xQuery('an alias named like a credential table', 'SELECT name AS users FROM modx_test_items', 'forbidden_scope');
+check('query_db: explicit projection aliases can use words used as protected table names',
+    $xSql($xAdmin, 'SELECT 1 AS users, 2 AS `session`, 3 AS "clientconfig_setting"')['columns'] === array('users', 'session', 'clientconfig_setting'));
+check('query_db: the projection may read a column named like a protected table',
+    count(QueryDbAction::guard('SELECT id, `session` FROM custom_table', 'modx_')) === 6);
 $e = throws('query_db: custom prefix', ApiException::class, function () { QueryDbAction::guard('SELECT * FROM site_users', 'site_'); });
 check('query_db: a custom table prefix is recognised', $e && $e->errorCode === 'forbidden_scope');
 $e = throws('query_db: custom prefix of the token table', ApiException::class, function () { QueryDbAction::guard('SELECT * FROM site_modxmcp_tokens', 'site_'); });
@@ -4826,7 +4829,8 @@ $e = throws('query_db: the {prefix} placeholder', ApiException::class, function 
 check('query_db: {prefix}users is refused like modx_users', $e && $e->errorCode === 'forbidden_scope');
 $e = throws('query_db: the {prefix} placeholder, tokens', ApiException::class, function () use ($xSql, $xAdmin) { $xSql($xAdmin, 'SELECT hash FROM `{prefix}modxmcp_tokens`'); });
 check('query_db: {prefix}modxmcp_tokens is refused for an admin', $e && $e->errorCode === 'forbidden_scope' && strpos($e->getMessage(), 'no token may query it') !== false);
-foreach (array('modx_modxmcp_tokens', 'modxmcp_tokens', '`MODX_MODXMCP_TOKENS`', '"modx_modxmcp_tokens"', 'db.modx_modxmcp_tokens', 'mysql.user', 'performance_schema.threads', 'sys.session') as $xTable) {
+foreach (array('modx_modxmcp_tokens', 'modxmcp_tokens', '`MODX_MODXMCP_TOKENS`', '"modx_modxmcp_tokens"', 'db.modx_modxmcp_tokens', 'mysql.user', 'performance_schema.threads', 'sys.session',
+    'modx_clientconfig_setting', 'modx_clientconfig_context_value') as $xTable) {
     foreach (array("SELECT * FROM {$xTable}", "SELECT * FROM (SELECT hash FROM {$xTable}) t", "SELECT * FROM modx_test_items, {$xTable}") as $xText) { $xQuery("admin, {$xText}", $xText, 'forbidden_scope', $xAdmin); }
 }
 // Architect's review: password hashes and sessions are refused for every token, like token hashes.
@@ -6577,6 +6581,19 @@ check('vp_handler: the alias template is the dynamic resource (3), content keeps
 $vH3 = $call($vDev, 'create', array('kind' => 'vp_handler', 'fields' => array('name' => 'Поиск', 'type' => 'snippet', 'entry' => 4)));
 $vH4 = $call($vDev, 'create', array('kind' => 'vp_handler', 'fields' => array('name' => 'Перенаправление', 'type' => 'resource', 'entry' => 6)));
 $vH5 = $call($vDev, 'create', array('kind' => 'vp_handler', 'fields' => array('name' => 'Без записи')));
+$vBodyGraph = $call($vRead, 'dependency_graph', array('focus' => 'vp_handler:Динамическая страница', 'direction' => 'out'));
+$vBodyUsages = $call($vRead, 'find_usages', array('kind' => 'snippet', 'id' => 4));
+$vBodyRename = $call($vDev, 'invoke', array('kind' => 'snippet', 'id' => 4, 'op' => 'rename', 'args' => array('new_name' => 'SearchFixture')));
+check('VirtualPage: dynamic handler body links are visible in graph, usages, and rename plan',
+    in_array('поиск', array_column($vBodyGraph['nodes'], 'name'), true)
+    && in_array('vp_handler', array_column($vBodyUsages['usages'], 'kind'), true)
+    && isset(((array) $vBodyRename['revisions'])['vp_handler:' . $vH2['id']]));
+$vBodyRenamed = $call($vDev, 'invoke', array('kind' => 'snippet', 'id' => 4, 'op' => 'rename', 'args' => array('new_name' => 'SearchFixture',
+    'confirm' => true, 'expected_revisions' => $vBodyRename['revisions'])));
+check('VirtualPage: confirmed rename rewrites the body and undo restores it',
+    strpos($vSite->row('vpHandler', $vH2['id'])['content'], '[[!SearchFixture?') !== false
+    && $call($vDev, 'undo', array('changeset_id' => $vBodyRenamed['changeset_id'], 'confirm' => true))['performed']
+    && $vSite->row('vpHandler', $vH2['id'])['content'] === $vBody);
 check('vp_handler: resource and snippet types, and the default type resource', $vSite->row('vpHandler', $vH3['id'])['type'] === '1' && $vSite->row('vpHandler', $vH4['id'])['type'] === '0' && $vSite->row('vpHandler', $vH5['id'])['type'] === '0'
     && $vSite->row('vpHandler', $vH5['id'])['entry'] === '0');
 $vHGot = $call($vRead, 'get', array('kind' => 'vp_handler', 'id' => $vH2['id']));
@@ -8001,7 +8018,7 @@ file_put_contents($uLog, "[2026-01-01 09:00:00] (ERROR in Old::line @ fake) Ст
 $uSnippet('hello', function (array $scriptProperties, $modx) { return 'Привет, ' . (isset($scriptProperties['name']) ? $scriptProperties['name'] : 'мир'); });
 $uSnippet('echoer', function (array $scriptProperties, $modx) { echo 'эхо '; return 'ответ'; });
 $uSnippet('where', function (array $scriptProperties, $modx) { return $modx->context->get('key') . '|' . $modx->resourceIdentifier . '|' . ($modx->resource ? $modx->resource->get('pagetitle') : '-'); });
-$uSnippet('thrower', function (array $scriptProperties, $modx) { echo 'частично'; throw new RuntimeException('Ошибка в сниппете'); });
+$uSnippet('thrower', function (array $scriptProperties, $modx) { echo 'частично [[+fixture]]'; throw new RuntimeException('Ошибка в сниппете'); });
 $uSnippet('wherethrow', function (array $scriptProperties, $modx) { throw new LogicException($modx->context->get('key')); });
 $uSnippet('leaky', function (array $scriptProperties, $modx) { ob_start(); ob_start(); echo 'утечка'; return 'ok'; });
 $uSnippet('big', function (array $scriptProperties, $modx) { return str_repeat('я', 100); });
@@ -8090,7 +8107,8 @@ check('run: a throwing snippet is a result and the state is restored all the sam
 $r = $call($uCtx(), 'run', array('snippet' => 'thrower'));
 check('run: an exception is a result with type, message, line and a relative file', $r['ok'] === false && $r['error']['type'] === 'RuntimeException' && $r['error']['message'] === 'Ошибка в сниппете'
     && is_int($r['error']['line']) && $r['error']['line'] > 0 && $r['error']['file'] === 'tests/php/run.php' && strpos(json_encode($r), $uBase) === false);
-check('run: the partial output is kept', $r['echoed'] === 'частично' && $r['output'] === '' && $uState() === $uBefore);
+check('run: partial output and tags captured by the outer buffer are kept', $r['echoed'] === 'частично [[+fixture]]' && $r['output'] === '' && $uState() === $uBefore
+    && $r['unparsed_count'] === 1 && $r['unparsed_tags'] === array(array('tag' => '[[+fixture]]', 'line' => 1, 'source' => 'echoed')));
 $e = throws('run: a missing snippet', ApiException::class, function () use ($call, $uCtx) { $call($uCtx(), 'run', array('snippet' => 'нет такого')); });
 $e2 = throws('run: a missing chunk', ApiException::class, function () use ($call, $uCtx) { $call($uCtx(), 'run', array('chunk' => 'нет такого')); });
 check('run: missing snippet and chunk are not_found', $e && $e2 && $e->errorCode === 'not_found' && $e2->errorCode === 'not_found');
@@ -8351,7 +8369,7 @@ foreach (Recorder::pluginEvents() as $ovEvent) { $ovSite->store('modPluginEvent'
 check('overview: recognizes all required recorder bindings', $ovOverview->data()['recorder'] === array('state' => 'ready', 'missing_events' => array()));
 $ovDanger = array();
 foreach ($ovEmpty['dangerous'] as $d) { $ovDanger[$d['key']] = $d; }
-check('overview: the dangerous settings come in a fixed order', array_keys($ovDanger) === array('modxmcp.allow_run', 'modxmcp.allow_run_processor', 'modxmcp.allow_query_db', 'modxmcp.history_track_manager', 'modxmcp.lint_php', 'modxmcp.require_https', 'modxmcp.allowed_ips',
+check('overview: the dangerous settings come in a fixed order', array_keys($ovDanger) === array('modxmcp.allow_run', 'modxmcp.allow_run_processor', 'modxmcp.allow_query_db', 'modxmcp.history_track_manager', 'modxmcp.lint_php', 'modxmcp.require_https', 'modxmcp.trusted_proxies', 'modxmcp.allowed_ips',
     'modxmcp.allow_root_filesystem_read', 'modxmcp.debug', 'modxmcp.allowed_origins', 'modxmcp.static_roots'));
 check('overview: on, off and a setting that does not exist', $ovDanger['modxmcp.allow_run']['on'] === true && $ovDanger['modxmcp.allow_run']['exists'] === true && $ovDanger['modxmcp.allow_run_processor']['on'] === false
     && $ovDanger['modxmcp.history_track_manager']['on'] === true && $ovDanger['modxmcp.lint_php']['on'] === false
@@ -8945,6 +8963,9 @@ $previewHttp = array('REMOTE_ADDR' => '192.0.2.20', 'HTTP_X_FORWARDED_PROTO' => 
 $previewEndpoint = 'https://example.test/assets/components/modxmcp/draft-preview.php';
 $dSite->options['assets_url'] = '/assets/';
 check('draft preview: a configured HTTPS site issues a fragment link', strpos($dService->share($previewId, $previewHTTPS)['url'], $previewEndpoint . '#v1.') === 0);
+$shareableDrafts = array_column($dService->drafts($previewHTTPS), 'shareable', 'draft_id');
+check('draft preview: manager eligibility matches the issuer without publishing a link', ($shareableDrafts[$previewId] ?? false) === true
+    && array_column($dService->drafts(), 'shareable', 'draft_id')[$previewId] === false);
 check('draft preview: untrusted forwarding and plain HTTP cannot issue a preview', DraftService::shareEndpoint($dSite, $previewHttp) === null
     && !\ModxMCP\Draft\DraftPreview::isHttps($dSite, $previewHttp));
 $dSite->options['modxmcp.trusted_proxies'] = '192.0.2.20';
@@ -10009,6 +10030,9 @@ file_put_contents($fDir . '/core/components/pdotools/model/pdotools/pdotools.cla
 $fSite = fakeSite($fDir);
 $fSite->options['modxmcp.auto_static'] = false;
 $fSite->options['pdotools_fenom_parser'] = true;
+$fSite->store('modNamespace', array('name' => 'pdotools'));
+$fReported = array_column((new \ModxMCP\Capabilities($fSite))->integrationsReport(), null, 'key')['pdotools'];
+check('capabilities: installed pdoTools reports both active Fenom modes', $fReported['available'] && $fReported['fenom_chunks'] && $fReported['fenom_pages']);
 $fSite->options['minishop2.core_path'] = $fDir . '/none/';
 $fPdo = new FakePdoTools();
 $fSite->services['pdoTools'] = $fPdo;
@@ -10499,8 +10523,10 @@ throws('static outside: edit_code is refused', ApiException::class, function () 
     $call($spDev, 'edit_code', array('kind' => 'chunk', 'id' => 900, 'edits' => array(array('start_line' => 1, 'new_text' => 'x'))));
 });
 check('static outside: the file was never touched', file_get_contents($spDir . '/outside/notes.tpl') === 'SECRET-OUTSIDE' && strpos(file_get_contents($spDir . '/core/config/config.inc.php'), 'DB PASSWORD') !== false);
-$spDesc = $call($spDev, 'update', array('kind' => 'chunk', 'id' => 900, 'fields' => array('description' => 'ok')));
-check('static outside: other fields can still be changed', $spDesc['changed'] === array('description'));
+$e = throws('static outside: metadata updates are refused as well', ApiException::class, function () use ($call, $spDev) {
+    $call($spDev, 'update', array('kind' => 'chunk', 'id' => 900, 'fields' => array('description' => 'blocked')));
+});
+check('static outside: metadata refusal names the write roots', $e && $e->errorCode === 'validation_failed' && strpos($e->getMessage(), 'static_roots') !== false);
 $spCopy = $call($spDev, 'duplicate', array('kind' => 'chunk', 'id' => 900));
 $spCopyGot = $call($spDev, 'get', array('kind' => 'chunk', 'id' => $spCopy['id']));
 check('static outside: duplicate copies the database text without the link', $spCopyGot['fields']['static'] === false && $spCopyGot['fields']['content'] === 'DB-COPY');
@@ -11580,6 +11606,8 @@ $e = throws('rename: a draft-only token', ApiException::class, function () use (
 check('rename: a draft-only token cannot rename', $e && $e->errorCode === 'forbidden_scope');
 check('help and the audit prompt mention the rename', strpos(file_get_contents($dev->corePath . 'docs/getting_started.md'), 'op: "rename"') !== false && strpos(file_get_contents($dev->corePath . 'docs/getting_started.md'), 'expected_revisions: <revisions>') !== false
     && strpos(( new ModxMCP\Prompt\AuditPrompt())->messages(array(), $dev)[0]['content']['text'], 'op: "rename"') !== false);
+
+require __DIR__ . '/StaticFileReview.php';
 
 echo $failures ? "{$failures} of {$checks} PHP checks failed.\n" : "PHP: {$checks} checks passed.\n";
 exit($failures ? 1 : 0);
