@@ -45,7 +45,7 @@ final class QueryDbAction extends Action {
     public function description() {
         return 'Admin-only escape hatch: run one read-only SELECT (or WITH ... SELECT) against the site database. The site must enable modxmcp.allow_query_db. '
             . 'Write {prefix} for the table prefix and use ? with params. Rows are cut at limit (default 100, max 1000); long values are shortened. '
-            . 'Tables with session identifiers or password/token hashes are refused. Prefer modx_list / modx_search when they can answer.';
+            . 'Tables with session identifiers or password/token hashes and the database process list are refused. Prefer modx_list / modx_search when they can answer.';
     }
 
     public function inputSchema() {
@@ -219,8 +219,9 @@ final class QueryDbAction extends Action {
         return false;
     }
 
-    /** Credential tables and system schemas. */
+    /** Credential tables, the process list and system schemas. */
     private static function checkName($name, $prefix) {
+        if ($name === 'processlist') { throw new ApiException('forbidden_scope', 'The database process list is not available to modx_query_db.'); }
         $prefixes = array_unique(array('', mb_strtolower($prefix, 'UTF-8'), 'modx_'));
         foreach (self::SECRET_TABLES as $table) {
             foreach ($prefixes as $p) {

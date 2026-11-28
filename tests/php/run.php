@@ -1887,6 +1887,7 @@ if (!class_exists('modProcessor')) {
         public $modx; private $properties;
         public function __construct($modx, array $properties = array()) { $this->modx = $modx; $this->properties = $properties; }
         public function getProperty($key) { return isset($this->properties[$key]) ? $this->properties[$key] : null; }
+        public function getProperties() { return $this->properties; }
         public function success($message, $object) { return array('success' => true, 'object' => $object); }
         public function failure($message) { return array('success' => false, 'message' => $message); }
     }
@@ -4855,6 +4856,15 @@ check('query_db: explicit projection aliases can use words used as protected tab
     $xSql($xAdmin, 'SELECT 1 AS users, 2 AS `session`, 3 AS "clientconfig_setting"')['columns'] === array('users', 'session', 'clientconfig_setting'));
 check('query_db: the projection may read a column named like a protected table',
     count(QueryDbAction::guard('SELECT id, `session` FROM custom_table', 'modx_')) === 6);
+foreach (array('SELECT ID FROM INFORMATION_SCHEMA.PROCESSLIST', 'SELECT ID FROM `information_schema`.`PROCESSLIST`') as $xProcessList) {
+    $e = throws('query_db: the process list is denied before execution', ApiException::class, function () use ($xProcessList) {
+        QueryDbAction::guard($xProcessList, 'modx_');
+    });
+    check('query_db: process list rejection is forbidden_scope', $e && $e->errorCode === 'forbidden_scope');
+}
+check('query_db: processlist projection alias and ordinary schema metadata remain available',
+    count(QueryDbAction::guard('SELECT 1 AS `processlist`', 'modx_')) === 4
+    && count(QueryDbAction::guard('SELECT TABLE_NAME FROM INFORMATION_SCHEMA.COLUMNS', 'modx_')) === 6);
 $e = throws('query_db: custom prefix', ApiException::class, function () { QueryDbAction::guard('SELECT * FROM site_users', 'site_'); });
 check('query_db: a custom table prefix is recognised', $e && $e->errorCode === 'forbidden_scope');
 $e = throws('query_db: custom prefix of the token table', ApiException::class, function () { QueryDbAction::guard('SELECT * FROM site_modxmcp_tokens', 'site_'); });
@@ -8219,6 +8229,28 @@ $tkThrows = function ($label, callable $fn) {
     try { $fn(); check($label, false); return null; }
     catch (Throwable $e) { check($label, $e instanceof InvalidArgumentException || $e instanceof ApiException); return $e; }
 };
+
+require_once $tkCore . 'processors/mgr/tokens/create.class.php';
+$tkProcessorDir = $tkDir . '/processor';
+mkdir($tkProcessorDir . '/core', 0700, true);
+$tkProcessorSite = fakeSite($tkProcessorDir, array('site_url' => 'https://example.test/', 'assets_url' => '/assets/', 'base_url' => '/'));
+$tkProcessorSite->store('modUser', array('id' => 2, 'username' => 'Fixture manager'));
+$tkProcessorSite->user = $tkProcessorSite->getObject('modUser', 2);
+$tkProcessor = new ModxmcpTokensCreateProcessor($tkProcessorSite, array('label' => 'Fixture creation', 'scope' => 'read'));
+$tkProcessorStore = new TokenStore($tkProcessorSite);
+$tkPreviousMethod = $_SERVER['REQUEST_METHOD'] ?? null;
+$_SERVER['REQUEST_METHOD'] = 'GET';
+$tkNoGet = $tkProcessor->process();
+check('tokens processor: GET is refused without issuing a token', !$tkNoGet['success'] && $tkNoGet['message'] === 'POST required.' && !$tkProcessorStore->all());
+$_SERVER['REQUEST_METHOD'] = 'POST';
+$tkCreated = $tkProcessor->process();
+$tkCreatedToken = $tkCreated['object']['token'] ?? '';
+check('tokens processor: POST preserves the single issuance response', $tkCreated['success'] && preg_match('/^mcp_[0-9a-f]{64}$/D', $tkCreatedToken)
+    && isset($tkCreated['object']['configs'], $tkCreated['object']['config']) && $tkProcessorStore->authenticate($tkCreatedToken)['scope'] === 'read'
+    && count($tkProcessorStore->all()) === 1 && $tkProcessor->checkPermissions());
+$tkProcessorSite->options['fake_permissions'] = array('settings' => false);
+check('tokens processor: issuing a token still requires settings permission', !$tkProcessor->checkPermissions());
+if ($tkPreviousMethod === null) { unset($_SERVER['REQUEST_METHOD']); } else { $_SERVER['REQUEST_METHOD'] = $tkPreviousMethod; }
 
 // TokenStore::update
 $tkA = $tkStore->create('Старый токен', 'develop', false, array(), null, 2);

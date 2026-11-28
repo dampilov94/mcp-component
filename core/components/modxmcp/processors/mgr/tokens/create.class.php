@@ -9,6 +9,8 @@ class ModxmcpTokensCreateProcessor extends modProcessor {
     }
 
     public function process() {
+        header('Cache-Control: no-store');
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') { return $this->failure('POST required.'); }
         $corePath = $this->modx->getOption('modxmcp.core_path', null, $this->modx->getOption('core_path') . 'components/modxmcp/');
         require_once rtrim($corePath, '/\\') . '/src/autoload.php';
         try {

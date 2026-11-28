@@ -2,14 +2,18 @@
 /**
  * modxMCP — transport package builder.
  *
- * Run on a MODX 2.x install (CLI or web). It locates config.core.php by walking up
+ * Run on a MODX 2.x install from the CLI. It locates config.core.php by walking up
  * from this file, or use the MODX_CONFIG_CORE env var to point at it explicitly.
  *
  *   CLI:  php _build/build.transport.php
- *   web:  place the repo under the docroot and open _build/build.transport.php
  *
  * Produces core/packages/modxmcp-<version>-<release>.transport.zip on the build site
  */
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit("modxMCP build: run from the CLI.\n");
+}
 set_time_limit(0);
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_STRICT);
 
@@ -38,27 +42,8 @@ require_once MODX_CORE_PATH . 'model/modx/modx.class.php';
 $modx = new modX();
 $modx->initialize('mgr');
 
-// When triggered over the web (workspace inside a docroot), require an admin-scope modxMCP
-// token of this site as ?key=… so a stranger can't trigger builds. CLI runs are unrestricted.
-$__isCli = (PHP_SAPI === 'cli') || (defined('XPDO_CLI_MODE') && XPDO_CLI_MODE);
-if (!$__isCli) {
-    require_once $root . 'core/components/' . PKG_NAMESPACE . '/src/autoload.php';
-    $__provided = isset($_GET['key']) ? (string) $_GET['key'] : '';
-    $__token = null;
-    try {
-        $__token = (new \ModxMCP\Auth\TokenStore($modx))->authenticate($__provided);
-    } catch (Throwable $__e) {
-        $__token = null;
-    }
-    if (!$__token || $__token['scope'] !== \ModxMCP\Auth\Scope::ADMIN) {
-        header('HTTP/1.1 403 Forbidden');
-        die("Forbidden: web build requires ?key=<admin-scope modxMCP token>. Or run via CLI.\n");
-    }
-}
-
 $modx->setLogLevel(modX::LOG_LEVEL_INFO);
-$modx->setLogTarget((defined('XPDO_CLI_MODE') && XPDO_CLI_MODE) ? 'ECHO' : 'HTML');
-echo ((defined('XPDO_CLI_MODE') && XPDO_CLI_MODE) ? '' : '<pre>');
+$modx->setLogTarget('ECHO');
 $modx->log(modX::LOG_LEVEL_INFO, 'Building modxMCP ' . PKG_VERSION . '-' . PKG_RELEASE . ' ...');
 
 $modx->loadClass('transport.modPackageBuilder', '', false, true);
@@ -240,4 +225,3 @@ $builder->pack();
 
 $signature = $builder->getSignature();
 $modx->log(modX::LOG_LEVEL_INFO, 'DONE. Package: core/packages/' . $signature . '.transport.zip');
-echo ((defined('XPDO_CLI_MODE') && XPDO_CLI_MODE) ? '' : '</pre>');
