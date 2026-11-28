@@ -31,3 +31,31 @@ Branch `task/85-audit-followups` from `main` at `f322f8b`.
   issuance, and display trusted proxies plus pdoTools/Fenom status.
 
 Run PHP 7.4 and Node checks. Existing uncommitted cleanup is outside this brief.
+
+## Report
+
+- Static edits and previews use the same write checks. The default managed location
+  remains `core/elements`; automatic conversion falls back to database code when the
+  configured roots reject it. An explicit conversion reports the reason.
+- File lists include the root ID and its label. Reads include the line-edit size limit.
+  Empty-directory operations are informational. Mixed trees can recover files and
+  their parent paths. Directory-only history follows the file group's visibility.
+- HTTP handles POST preflight for allowed origins, and authenticated responses expose
+  the session header. Bearer tokens still travel on the actual request.
+- `modx_run` checks both returned and captured text. The bridge updates known batch
+  revisions and forgets states invalidated by draft application and rename.
+- The graph, usages and rename include references from dynamic handler bodies.
+  SQL denies ClientConfig data tables while allowing clear projection aliases and
+  bare columns. The manager shows proxy and Fenom status and eligible draft actions.
+- `npm run check` passed on PHP 7.4.33 in WSL. `npm test` passed with 5854 PHP checks
+  and 45 Node tests using a longer subprocess timeout in the disposable checkout.
+  A rollout-compatibility change retained the journal constants with the same values
+  and passed PHP 7.4 lint. The manager template compiled with MODX 2.8.8 Smarty.
+
+## Review
+
+The 41 server and manager files from `c440ab2` were deployed and verified by bytes
+over FTPS on fordev. Originals are in `.local/fordev-before-task85/`. The stand
+accepted a same-origin POST preflight and an authenticated request, rejected an
+unlisted origin, and returned the reusable file root ID and updated guide. The
+configured cross-origin, bridge, undo and write-policy scenarios were tested locally.

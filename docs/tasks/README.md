@@ -120,6 +120,7 @@ below) or append a `## Review` section to the brief with numbered change request
 | 82 | [Recheck the entire undo under its write locks](82-undo-locked-preflight.md) | `task/82-undo-locked-preflight` | merged |
 | 83 | [Protect the packaged recorder plugin from API changes](83-protect-recorder-plugin.md) | `task/83-protect-recorder-plugin` | merged |
 | 84 | [Apply Fenom checks only where pdoTools parses Fenom](84-fenom-parser-modes.md) | `task/84-fenom-parser-modes` | merged |
+| 85 | [Complete the remaining review corrections](85-audit-followups.md) | `task/85-audit-followups` | merged |
 
 ## Doing several briefs in a row
 
@@ -186,6 +187,10 @@ Lessons from briefs 33–34:
 
 ## Handoff (2026-11-25)
 
+- Task 85 is merged locally. The 41 component files from `c440ab2` were deployed and
+  verified on fordev. Originals are in `.local/fordev-before-task85/`. The stand's
+  preflight, authenticated API and file root response passed. PHP 7.4.33 passed 5854
+  checks and all 45 Node tests passed in the disposable WSL checkout.
 - Task 84 is merged locally. fordev has six runtime files from `c87ff94` and two updated
   guides, verified over FTPS. Originals are in `.local/fordev-before-task84/`. Ordinary
   template preview passed there, and disposable MODX 2.8.8 with pdoTools 2.13.3 covered
