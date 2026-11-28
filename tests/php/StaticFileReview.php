@@ -51,6 +51,7 @@ check('file review: list returns a root id and label, read reports the configure
 mkdir($fileReviewDir . '/media/empty/sub', 0700, true);
 $directoryArgs = array('source' => 3, 'path' => 'empty', 'to' => 'moved');
 $fileReviewJournal = $fileReviewContext->journal();
+$noFileHistory = new \ModxMCP\Context($fileReview, array('denied_groups' => array('files')) + $dev->token, $dev->corePath, function () {});
 foreach (array('move_path' => 'empty', 'delete_path' => 'moved') as $emptyAction => $emptyPath) {
     $emptyArgs = $emptyAction === 'move_path' ? $directoryArgs : array('source' => 3, 'path' => 'moved');
     $entries = $fileReviewJournal->changesets(array(), 50);
@@ -62,6 +63,12 @@ foreach (array('move_path' => 'empty', 'delete_path' => 'moved') as $emptyAction
     check('file review: empty directory mutation has an informational journal entry', $changed['reversible'] === false && $changed['files'] === array()
         && !$journalEntry['reversible'] && $journalEntry['changes'] === array() && $journalEntry['tool'] === $emptyAction
         && !is_dir($fileReviewDir . '/media/' . $emptyPath));
+    $historyId = $changed['changeset_id'];
+    $hidden = throws('file review: directory history follows file visibility', \ModxMCP\ApiException::class, function () use ($call, $noFileHistory, $historyId) {
+        $call($noFileHistory, 'history_diff', array('changeset_id' => $historyId));
+    });
+    check('file review: denied file tools hide directory-only journal entries', $hidden && $hidden->errorCode === 'not_found'
+        && !in_array($historyId, array_column($call($noFileHistory, 'history', array())['changesets'], 'changeset_id'), true));
 }
 
 mkdir($fileReviewDir . '/media/mixed/empty', 0700, true);

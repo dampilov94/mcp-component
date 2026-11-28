@@ -275,7 +275,7 @@ Ext.onReady(function () {
                     }, function (r) { clear(box); failed(box, r); });
                 };
                 if (draft.preview_url) { add(actions, anchor(dt('preview'), draft.preview_url, true)); }
-                if (cfg.share_preview && draft.shareable) {
+                if (draft.shareable) {
                     var share = button(dt('share'), function () {
                         share.disabled = true;
                         clear(box);

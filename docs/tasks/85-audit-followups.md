@@ -25,8 +25,8 @@ Branch `task/85-audit-followups` from `main` at `f322f8b`.
 - Refresh or invalidate bridge revisions after bulk edits, draft application and
   rename. Preserve conditional writes and preview behavior.
 - Incorporate dynamic VirtualPage handler content into graph, usages and rename.
-- Protect ClientConfig and keep the SQL data boundary. Permit an explicit quoted
-  or bare alias where its projection position unambiguously identifies it as an alias.
+- Protect ClientConfig and keep the SQL data boundary. Permit explicit projection
+  aliases and bare column names where their position identifies them unambiguously.
 - Use `rel=noopener`, show draft share eligibility from the same server rules as
   issuance, and display trusted proxies plus pdoTools/Fenom status.
 
