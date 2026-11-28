@@ -74,11 +74,15 @@ final class BlobStore {
         }
     }
 
-    /** Remove one blob and its shard directory if empty. */
-    public function delete($hash) {
+    /** Remove an old blob and its shard directory if empty. */
+    public function delete($hash, $olderThan = null) {
         $path = $this->path($hash);
         clearstatcache(true, $path);
-        if (!is_file($path)) { return false; }
+        if (is_link($path) || !is_file($path)) { return false; }
+        if ($olderThan !== null) {
+            $mtime = @filemtime($path);
+            if ($mtime === false || $mtime >= $olderThan) { return false; }
+        }
         if (!@unlink($path)) { throw new \RuntimeException('Cannot remove history blob.'); }
         @rmdir(dirname($path)); // Another blob (or a concurrent writer) may still use the shard.
         return true;

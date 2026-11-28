@@ -318,8 +318,14 @@ final class Rename {
         }
         $values = $modx->newQuery('modTemplateVarResource');
         $values->where(array('value:LIKE' => '%' . strtr($old, array('\\' => '\\\\', '%' => '\\%', '_' => '\\_')) . '%'));
-        $values->limit(200);
-        foreach ($modx->getCollection('modTemplateVarResource', $values) as $row) {
+        $values->sortby('id', 'ASC');
+        $values->limit(201);
+        $matches = $modx->getCollection('modTemplateVarResource', $values);
+        if (count($matches) > 200) {
+            $notes[] = 'Only the first 200 matching page TV values were scanned for manual references. Other page TV values may still contain references.';
+            $matches = array_slice($matches, 0, 200);
+        }
+        foreach ($matches as $row) {
             $result = ReferenceRewriter::rewrite($what, $old, $newName, (string) $row->get('value'), array('placeholders' => false));
             $items = $result['manual'];
             foreach ($result['changes'] as $change) {

@@ -2454,6 +2454,25 @@ check('retention: age batches and cut-off are strict', $retention->run($sizeCont
 check('retention: age may expire the last changeset and its old checkpoints', $retention->run($sizeContext, $retNow + 1)['changesets'] === 1
     && $sizeContext->journal()->lastChangesetId() === 0 && (int) $sizeSite->pdo->query('SELECT COUNT(*) FROM modx_modxmcp_checkpoints')->fetchColumn() === 0);
 
+list($boundedSite, $boundedContext) = $retentionSite();
+$boundedSite->options['modxmcp.history_retention_days'] = 0;
+$boundedSite->options['modxmcp.history_max_bytes'] = 1;
+$boundedJournal = $boundedContext->journal();
+$boundedHash = $boundedContext->blobs()->put('A snapshot shared by all retained changes.');
+for ($i = 0; $i < 503; $i++) {
+    $boundedJournal->commit(array('tool' => 'test'), array(array('kind' => 'chunk', 'object_key' => $i,
+        'label' => 'size', 'op' => 'create', 'before_revision' => null, 'after_revision' => $boundedHash, 'reversible' => true)));
+}
+$ageBlobs($boundedContext, $retNow - 7200);
+$boundedFirst = $retention->run($boundedContext, $retNow);
+check('retention: size eviction is bounded per run and keeps shared snapshots', $boundedFirst['changesets'] === 500
+    && $boundedFirst['blobs'] === 0 && $boundedJournal->oldestChangesetIds(PHP_INT_MAX, 500) === array(501, 502, 503));
+check('retention: the following run continues eviction without removing the newest changeset', $retention->run($boundedContext, $retNow)['changesets'] === 2
+    && $boundedJournal->oldestChangesetIds(PHP_INT_MAX, 500) === array(503) && $boundedContext->blobs()->has($boundedHash));
+$freshenedHash = $boundedContext->blobs()->put('A concurrently reused snapshot.');
+check('retention: blob deletion refuses a snapshot made fresh since inventory', !$boundedContext->blobs()->delete($freshenedHash, $retNow - 3600)
+    && $boundedContext->blobs()->has($freshenedHash));
+
 // The hourly hook is exercised by real Writer commits, including failure isolation.
 list($hookSite, $hookContext) = $retentionSite();
 $hookFirst = $call($hookContext, 'create', array('kind' => 'chunk', 'fields' => array('name' => 'hook first')));

@@ -559,13 +559,16 @@ final class ResourceKind extends Kind {
         if (isset($ref['id'])) { return parent::find($modx, $ref); }
         if (!isset($ref['name']) || $ref['name'] === '') { return null; }
         foreach (array('alias', 'uri', 'pagetitle') as $column) {
-            $found = $modx->getCollection('modResource', array($column => (string) $ref['name']));
-            if (count($found) > 1) {
-                $ids = array();
-                foreach ($found as $item) { $ids[] = $item->get('id'); }
-                throw new ApiException('validation_failed', "Several resources have {$column} '{$ref['name']}' (ids " . implode(', ', $ids) . '). Use the id.');
+            $query = $modx->newQuery('modResource', array($column => (string) $ref['name']));
+            $query->select(array('id'));
+            $query->sortby('id', 'ASC');
+            $query->limit(2);
+            if (!$query->prepare() || !$query->stmt->execute()) { throw new \RuntimeException('Cannot look up the resource by name.'); }
+            $ids = $query->stmt->fetchAll(\PDO::FETCH_COLUMN);
+            if (count($ids) > 1) {
+                throw new ApiException('validation_failed', "Several resources have {$column} '{$ref['name']}' (including ids " . implode(', ', $ids) . '). Use the id.');
             }
-            if ($found) { return parent::find($modx, array('id' => reset($found)->get('id'))); }
+            if ($ids) { return parent::find($modx, array('id' => $ids[0])); }
         }
         return null;
     }

@@ -5,6 +5,8 @@ use ModxMCP\Context;
 
 /** Age and size limits for journal rows and their content-addressed snapshots. */
 final class Retention {
+    private const BATCH_LIMIT = 5;
+
     public function run(Context $context, $now = null) {
         $now = $now === null ? time() : (int) $now;
         $days = max(0, (int) $context->modx->getOption('modxmcp.history_retention_days', null, 30));
@@ -16,44 +18,50 @@ final class Retention {
         $blobs = $context->blobs();
         $cutoff = $days > 0 ? $now - $days * 86400 : 0;
         if ($days > 0) {
-            while ($ids = $journal->oldestChangesetIds($cutoff, 500)) {
-                $removed['changesets'] += $journal->deleteChangesets($ids, $cutoff);
+            for ($batch = 0; $batch < self::BATCH_LIMIT; $batch++) {
+                $ids = $journal->oldestChangesetIds($cutoff, 500);
+                if (!$ids) { break; }
+                $deleted = $journal->deleteChangesets($ids, $cutoff);
+                $removed['changesets'] += $deleted;
+                if ($deleted === 0) { break; }
             }
         }
+        $inventory = array();
+        $oldBlobs = array();
+        $grace = $now - 3600;
+        foreach ($blobs->each() as list($hash, $bytes, $mtime)) {
+            $inventory[$hash] = $bytes;
+            if ($mtime < $grace) { $oldBlobs[$hash] = $bytes; }
+        }
+        if (!$inventory) { return $removed; }
         if ($maxBytes > 0) {
+            $referenced = $journal->referencedBlobs();
             // Only snapshots the journal still refers to count against the limit. Blobs that
             // are merely waiting out their grace period will go on their own; deleting more
             // history because of them would free nothing.
-            $referenced = $journal->referencedBlobs();
-            $total = 0;
-            foreach ($blobs->each() as $blob) {
-                if (isset($referenced[$blob[0]])) { $total += $blob[1]; }
-            }
-            while ($total > $maxBytes) {
+            for ($batch = 0; $batch < self::BATCH_LIMIT; $batch++) {
+                $total = 0;
+                foreach ($referenced as $hash => $unused) { $total += $inventory[$hash] ?? 0; }
+                if ($total <= $maxBytes) { break; }
                 $newest = $journal->lastChangesetId();
                 $ids = array_values(array_diff($journal->oldestChangesetIds(PHP_INT_MAX, 100), array($newest)));
                 if (!$ids) { break; }
-                $removed['changesets'] += $journal->deleteChangesets($ids, $cutoff);
-                $total = $this->collect($journal, $blobs, $now, $removed);
+                $deleted = $journal->deleteChangesets($ids, $cutoff);
+                $removed['changesets'] += $deleted;
+                if ($deleted === 0) { break; }
+                $referenced = $journal->referencedBlobs();
             }
         }
-        $this->collect($journal, $blobs, $now, $removed);
-        return $removed;
-    }
-
-    /** Collect old, unreferenced blobs and return the size of the blobs still referenced. */
-    private function collect(Journal $journal, BlobStore $blobs, $now, array &$removed) {
+        if (!$oldBlobs) { return $removed; }
+        // A writer may have started while retention was selecting rows. Check the
+        // references again and confirm each old candidate's mtime before deleting.
         $referenced = $journal->referencedBlobs();
-        $total = 0;
-        foreach ($blobs->each() as $blob) {
-            list($hash, $bytes, $mtime) = $blob;
-            if (!isset($referenced[$hash]) && $mtime < $now - 3600 && $blobs->delete($hash)) {
+        foreach ($oldBlobs as $hash => $bytes) {
+            if (!isset($referenced[$hash]) && $blobs->delete($hash, $grace)) {
                 $removed['blobs']++;
                 $removed['bytes'] += $bytes;
-            } elseif (isset($referenced[$hash])) {
-                $total += $bytes;
             }
         }
-        return $total;
+        return $removed;
     }
 }

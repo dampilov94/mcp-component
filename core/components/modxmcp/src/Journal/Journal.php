@@ -38,7 +38,7 @@ final class Journal {
                 . '`reversible` TINYINT(1) NOT NULL DEFAULT 1,'
                 . '`undoes` TEXT NULL,'
                 . '`undone_by` INT UNSIGNED NULL,'
-                . 'PRIMARY KEY (`id`), KEY `created_at` (`created_at`), KEY `session_id` (`session_id`)'
+                . 'PRIMARY KEY (`id`), KEY `created_at` (`created_at`), KEY `session_id` (`session_id`), KEY `token_id` (`token_id`)'
                 . ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4',
             'CREATE TABLE IF NOT EXISTS ' . $this->t('changes') . ' ('
                 . '`id` INT UNSIGNED NOT NULL AUTO_INCREMENT,'
@@ -67,6 +67,16 @@ final class Journal {
         );
         foreach ($statements as $sql) {
             if ($this->modx->exec($sql) === false) { throw new \RuntimeException('Cannot create the modxMCP journal tables.'); }
+        }
+        $changesets = $this->t('changesets');
+        $index = "SHOW INDEX FROM {$changesets} WHERE Key_name = 'token_id'";
+        if (Db::run($this->modx, $index)->fetch() === false) {
+            try {
+                Db::run($this->modx, "ALTER TABLE {$changesets} ADD INDEX `token_id` (`token_id`)");
+            } catch (DbException $e) {
+                // An overlapping install may have created the same index.
+                if (Db::run($this->modx, $index)->fetch() === false) { throw $e; }
+            }
         }
     }
 
@@ -284,6 +294,13 @@ final class Journal {
             . ' ORDER BY `created_at` ASC, `id` ASC LIMIT ' . max(1, min(500, (int) $limit)),
             array((int) $olderThan)
         )->fetchAll(\PDO::FETCH_COLUMN));
+    }
+
+    /** Recent changeset totals by source, with no change or author loading. */
+    public function countsBySource(int $since): array {
+        $rows = $this->run('SELECT `source`, COUNT(*) FROM ' . $this->t('changesets')
+            . ' WHERE `created_at` >= ? GROUP BY `source`', array($since))->fetchAll(\PDO::FETCH_KEY_PAIR);
+        return array_map('intval', $rows);
     }
 
     /** Delete journal rows; an optional cut-off keeps retention's supplied clock consistent. */
