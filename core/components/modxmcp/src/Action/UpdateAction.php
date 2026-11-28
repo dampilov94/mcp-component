@@ -6,7 +6,6 @@ use ModxMCP\Context;
 use ModxMCP\Draft\DraftPolicy;
 use ModxMCP\Journal\Snapshot;
 use ModxMCP\Kind\Objects;
-use ModxMCP\Kind\PluginKind;
 use ModxMCP\Schema;
 use ModxMCP\Write\Writer;
 
@@ -35,39 +34,37 @@ final class UpdateAction extends WriteAction {
         $draftOnly = DraftPolicy::applies($context);
         if ($draftOnly) { DraftPolicy::assertUpdateArguments($args); }
         Objects::assertGenericWrites($kind);
-        $object = Objects::resolve($context, $kind, $args);
-        $id = $kind->keyOf($object);
-        if ($draftOnly) { DraftPolicy::assertOwnDraft($context, $id, $kind->objectColumns($object)); }
-        $columns = Objects::normalize($kind, isset($args['fields']) ? $args['fields'] : array(), false);
-        Objects::assertImmutable($kind, $object, $columns);
-        $kind->assertObjectWritable($context->modx, $object, 'update');
-        $kind->assertUpdatable($context->modx, $object, $columns);
-        $kind->assertKeepsSecret($context, $object, $columns, 'update');
-        Objects::assertStaticWrite($context, $kind, $object, $columns);
+        $id = $kind->keyOf(Objects::resolve($context, $kind, $args));
         $relations = isset($args['relations']) ? $args['relations'] : array();
         Objects::assertWritableRelations($kind, $relations, $context);
-        // Refuse a relation this object cannot have before anything else, so a dry run says so too.
-        foreach (array_keys($relations) as $name) {
-            if (!$kind->hasRelation($context->modx, $object, $name)) {
-                throw new ApiException('validation_failed', $kind->relationNotApplicable($object, $name));
-            }
-        }
-        if (!$columns && !$relations) { throw new ApiException('validation_failed', 'Nothing to change: give fields or relations.'); }
-        list($columns, $relations) = $kind->prepareUpdate($context, $kind->objectColumns($object), $columns, $relations);
         $dry = $this->isDryRun($args, $context);
 
-        list($result, $info) = Writer::run($context, $this->name(), function ($tx) use ($context, $kind, $id, $columns, $relations, $args, $dry, $draftOnly) {
+        $prepare = function ($tx) use ($context, $kind, $id, $relations, $args, $dry, $draftOnly) {
             $before = $tx->touch($kind, $id);
             if ($before === null) { throw new ApiException('not_found', "No {$kind->name()} with " . Objects::keyText($kind, $id) . '.'); }
             if ($draftOnly) { DraftPolicy::assertOwnDraft($context, $id, $before['fields']); }
-            if ($kind instanceof PluginKind) { PluginKind::assertNameWritable($before['fields']['name']); }
+            $object = Objects::resolveKey($context, $kind, $id);
+            $columns = Objects::normalize($kind, $args['fields'] ?? array(), false);
+            if (!$columns && !$relations) { throw new ApiException('validation_failed', 'Nothing to change: give fields or relations.'); }
+            Objects::assertImmutable($kind, $object, $columns);
+            $kind->assertObjectWritable($context->modx, $object, 'update');
+            $kind->assertUpdatable($context->modx, $object, $columns);
+            $kind->assertKeepsSecret($context, $object, $columns, 'update');
+            foreach (array_keys($relations) as $name) {
+                if (!$kind->hasRelation($context->modx, $object, $name)) {
+                    throw new ApiException('validation_failed', $kind->relationNotApplicable($object, $name));
+                }
+            }
             Objects::assertRevision($context, $kind, $id, $before, $args);
+            foreach ($kind->alsoAffected($context->modx, $id, $columns, 'update') as $other) { $tx->touch($kind, $other); }
             if (!$dry) { Objects::assertNotOpen($context, $kind, $id, $args); }
             list($columns, $relations) = $kind->prepareUpdate($context, $before['fields'], $columns, $relations);
-            if ($dry && $columns && isset($kind->fields()['static'])) {
-                Objects::assertStaticWrite($context, $kind, Objects::resolveKey($context, $kind, $id), $columns);
-            }
+            Objects::assertStaticWrite($context, $kind, $object, $columns);
             Objects::lint($context, $kind, $columns, !empty($args['skip_lint']));
+            return array($before, $columns, $relations);
+        };
+        list($result, $info) = Writer::run($context, $this->name(), function ($tx) use ($context, $kind, $id, $args, $dry, $prepare) {
+            list($before, $columns, $relations) = $dry ? $prepare($tx) : $tx->preflight($prepare);
             if ($dry) {
                 $would = array();
                 foreach (isset($args['fields']) ? $args['fields'] : array() as $name => $value) {

@@ -316,21 +316,27 @@ final class ResourceKind extends Kind {
         throw new ApiException('validation_failed', "Resource {$id} has the open draft {$link['draft_id']}: discard or apply the draft first (modx_invoke {kind: 'resource', op: 'discard_draft' or 'apply_draft'}).");
     }
 
-    /** Lock and capture the same descendants the delete processor will visit before checking their links. */
-    public function guardDeleteCascade(\modX $modx, Transaction $tx, $id) {
+    /** Lock the descendants the native delete saves, then check draft links on pages going to the trash. */
+    public function guardDeleteCascade(\modX $modx, Transaction $tx, $id): array {
         $ids = array((int) $id);
         $skipped = array_fill_keys(array((int) $modx->getOption('site_start'), (int) $modx->getOption('site_unavailable_page')), true);
-        $descendants = isset($skipped[(int) $id]) ? array() : $this->descendants($modx, $id, $skipped);
+        if (isset($skipped[(int) $id])) { throw new ApiException('validation_failed', "Resource {$id} is configured as the site start or unavailable page and cannot be deleted."); }
+        $descendants = $this->descendants($modx, $id, $skipped);
+        $affected = array();
         foreach ($descendants as $child) {
             $before = $tx->touch($this, $child);
             // MODX visits already trashed descendants too, but their draft links do not block the deletion.
-            if ($before !== null && empty($before['fields']['deleted'])) { $ids[] = $child; }
+            if ($before !== null) {
+                $affected[] = $child;
+                if (empty($before['fields']['deleted'])) { $ids[] = $child; }
+            }
         }
         $store = new DraftStore($modx);
         foreach (array_chunk($ids, 200) as $page) {
             $links = $store->listLinks($page);
             foreach ($page as $resourceId) { $this->assertDeletableLink($resourceId, $links[$resourceId] ?? null); }
         }
+        return $affected;
     }
 
     /** A draft never has children. */
@@ -836,13 +842,14 @@ final class ResourceKind extends Kind {
     }
 
     /** Descendants breadth first, skipping any excluded branch roots and their descendants. */
-    public function descendants(\modX $modx, $id, array $skipped = array()) {
+    public function descendants(\modX $modx, $id, array $skipped = array(), bool $deletedOnly = false) {
         $all = array();
         $level = array((int) $id);
         while ($level) {
             $next = array();
             foreach ($level as $parent) {
-                foreach ($modx->getCollection('modResource', array('parent' => $parent)) as $child) {
+                $where = array('parent' => $parent) + ($deletedOnly ? array('deleted' => true) : array());
+                foreach ($modx->getCollection('modResource', $where) as $child) {
                     $childId = (int) $child->get('id');
                     if (!isset($skipped[$childId])) { $next[] = $childId; }
                 }
@@ -858,7 +865,7 @@ final class ResourceKind extends Kind {
 
     public function alsoAffected(\modX $modx, $id, array $columns, $op) {
         $affected = array();
-        if ($op === 'delete' || $op === 'undelete') { return $this->descendants($modx, $id); }
+        if ($op === 'delete' || $op === 'undelete') { return $this->descendants($modx, $id, array(), $op === 'undelete'); }
         // MODX maintains isfolder of the old and new parent.
         if (isset($columns['parent']) && (int) $columns['parent'] > 0) { $affected[] = (int) $columns['parent']; }
         if ($id !== null) {

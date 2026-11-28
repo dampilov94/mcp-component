@@ -333,6 +333,10 @@ After alpha3:
 - Show draft share eligibility, trusted proxies and pdoTools/Fenom status in the manager.
 - Refuse line edits when an explicit range and its expected text cover different numbers
   of lines.
+- Validate resource batches under locks before the first write, check manager locks
+  on affected descendants, and recheck generic update and delete guards under lock.
+- Apply the file read policy to directory listings. Hide excluded entries and show
+  only the name and type of a permitted symbolic link.
 
 Stage 7 — manager:
 

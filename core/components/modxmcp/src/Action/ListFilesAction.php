@@ -13,7 +13,7 @@ final class ListFilesAction extends Action {
 
     public function description() {
         return 'List a directory of a media source, or of an installed component\'s code (read-only). '
-            . 'Returns the root id and its display label. Directories first; each entry has name, type, size and modification time.';
+            . 'Returns the root id and its display label. Directories first. Visible symbolic links include only the name and type.';
     }
 
     public function inputSchema() {
@@ -37,12 +37,26 @@ final class ListFilesAction extends Action {
         if (!is_dir($dir)) { throw new ApiException('not_found', "No directory '{$relative}' in {$root->label}."); }
         $limit = isset($args['limit']) ? $args['limit'] : 200;
         $entries = array();
-        foreach (array_diff((array) scandir($dir), array('.', '..')) as $name) {
+        $children = @scandir($dir);
+        if ($children === false) { throw new ApiException('validation_failed', 'Cannot read the directory.'); }
+        foreach (array_diff($children, array('.', '..')) as $name) {
+            if (strpos($name, '\\') !== false || preg_match(FileRoot::SECRET_NAMES, $name)) { continue; }
             $full = $dir . '/' . $name;
-            $isDir = is_dir($full);
-            $entry = array('name' => $name, 'type' => is_link($full) ? 'link' : ($isDir ? 'dir' : 'file'));
-            if (!$isDir) { $entry['size'] = (int) @filesize($full); }
-            $entry['modified'] = date('c', (int) @filemtime($full));
+            clearstatcache(true, $full);
+            try {
+                $root->resolve($relative === '' ? $name : $relative . '/' . $name);
+            } catch (ApiException $e) { continue; }
+            $stat = @lstat($full);
+            if ($stat === false) { continue; }
+            $mode = $stat['mode'] & 0170000;
+            if ($mode === 0120000) {
+                $entries[] = array('name' => $name, 'type' => 'link');
+                continue;
+            }
+            $isDir = $mode === 0040000;
+            $entry = array('name' => $name, 'type' => $isDir ? 'dir' : 'file');
+            if (!$isDir) { $entry['size'] = (int) $stat['size']; }
+            $entry['modified'] = date('c', (int) $stat['mtime']);
             $entries[] = $entry;
         }
         usort($entries, function ($a, $b) {
