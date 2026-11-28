@@ -7,6 +7,8 @@ use ModxMCP\Write\Transaction;
 
 /** Files owned by automatic/static conversion, always reserved without overwriting. */
 final class StaticFiles {
+    private const CONVERSION_REFUSAL = 'The managed static path under core/elements is outside modxmcp.static_roots or protected from writes.';
+
     /** Keep a former static file: a native unlink would be outside the element snapshot. */
     public static function withoutNativeCleanup(\modX $modx, Kind $kind, callable $save) {
         $names = array('modChunk' => 'chunks', 'modSnippet' => 'snippets', 'modPlugin' => 'plugins',
@@ -21,19 +23,37 @@ final class StaticFiles {
         finally { $modx->setOption($key, $previous); }
     }
 
-    public static function makeStatic(Context $context, Transaction $tx, Kind $kind, $id): array {
-        $object = Objects::resolveKey($context, $kind, $id);
-        if ($kind instanceof PluginKind) { $kind->assertObjectWritable($context->modx, $object, 'make_static'); }
-        if ($object->get('static')) { return array('status' => 'already_static', 'static_file' => (string) $object->get('static_file')); }
+    private static function target(Context $context, Kind $kind, $object): array {
         $map = array('chunk' => array('chunks', 'tpl'), 'snippet' => array('snippets', 'php'),
             'template' => array('templates', 'tpl'), 'plugin' => array('plugins', 'php'));
         if (!isset($map[$kind->name()])) { throw new ApiException('validation_failed', 'This kind cannot be made static.'); }
         list($folder, $ext) = $map[$kind->name()];
-        $code = $kind->effectiveContent($object)[0];
         $slug = trim(substr(preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $kind->value($object, $kind->nameField())), 0, 120), '-._');
         if ($slug === '') { $slug = $kind->name(); }
         $root = rtrim($context->modx->getOption('core_path'), '/\\') . '/elements';
+        return array($root, $folder, $slug . '-' . $kind->keyOf($object), $ext);
+    }
+
+    public static function assertConversionAllowed(Context $context, Kind $kind, $object) {
+        if ($object->get('static')) { return; }
+        list($root, $folder, $stem, $ext) = self::target($context, $kind, $object);
+        if (!StaticPath::writable($context->modx, "{$root}/{$folder}/{$stem}.{$ext}")) {
+            throw new ApiException('validation_failed', self::CONVERSION_REFUSAL);
+        }
+    }
+
+    public static function makeStatic(Context $context, Transaction $tx, Kind $kind, $id, bool $implicit = false): array {
+        $object = Objects::resolveKey($context, $kind, $id);
+        if ($kind instanceof PluginKind) { $kind->assertObjectWritable($context->modx, $object, 'make_static'); }
+        if ($object->get('static')) { return array('status' => 'already_static', 'static_file' => (string) $object->get('static_file')); }
+        list($root, $folder, $stem, $ext) = self::target($context, $kind, $object);
         $dir = $root . '/' . $folder;
+        if (!StaticPath::writable($context->modx, "{$dir}/{$stem}.{$ext}")) {
+            if (!$implicit) { throw new ApiException('validation_failed', self::CONVERSION_REFUSAL); }
+            $context->warnings[] = self::CONVERSION_REFUSAL . ' The element was saved in the database.';
+            return array('status' => 'database');
+        }
+        $code = $kind->effectiveContent($object)[0];
         if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) { throw new \RuntimeException('Cannot create static element directory.'); }
         $realDir = realpath($dir);
         $realRoot = realpath($root);
@@ -44,10 +64,10 @@ final class StaticFiles {
         $handle = null;
         try {
             for ($i = 0; $i <= 20; $i++) {
-                $file = $slug . '-' . $id . ($i ? '-' . $i : '') . '.' . $ext;
+                $file = $stem . ($i ? '-' . $i : '') . '.' . $ext;
                 $candidate = $dir . '/' . $file;
                 if (!StaticPath::writable($context->modx, $candidate)) {
-                    throw new ApiException('validation_failed', 'The static file must be writable under modxmcp.static_roots.');
+                    throw new ApiException('validation_failed', self::CONVERSION_REFUSAL);
                 }
                 $handle = @fopen($candidate, 'x+b');
                 if ($handle) { $path = $candidate; break; }

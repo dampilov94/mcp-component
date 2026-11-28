@@ -55,7 +55,7 @@ final class EditFileAction extends FileWriteAction {
         $relative = FileRoot::normalize($args['path']);
         $path = $root->assertWritable($context, $relative);
         if (!is_file($path)) { throw new ApiException('validation_failed', "No file '{$relative}' in {$root->label}; use modx_write_file to create a file."); }
-        $max = (int) $context->modx->getOption('modxmcp.max_read_bytes', null, 262144);
+        $max = FileLines::editLimit($context->modx);
         if (filesize($path) > $max) { throw new ApiException('validation_failed', "'{$relative}' is larger than modxmcp.max_read_bytes ({$max}); line edits are for files up to that size."); }
         $subject = new FileSubject($root, $relative);
         $dry = $this->isDryRun($args, $context);

@@ -275,7 +275,7 @@ Ext.onReady(function () {
                     }, function (r) { clear(box); failed(box, r); });
                 };
                 if (draft.preview_url) { add(actions, anchor(dt('preview'), draft.preview_url, true)); }
-                if (cfg.share_preview) {
+                if (draft.shareable) {
                     var share = button(dt('share'), function () {
                         share.disabled = true;
                         clear(box);
@@ -294,6 +294,10 @@ Ext.onReady(function () {
                         }, function (r) { share.disabled = false; clear(box); failed(box, r); });
                     });
                     add(actions, share);
+                } else if (cfg.share_preview) {
+                    var unavailable = el('span', 'o-muted', dt('share_unavailable_short'));
+                    unavailable.title = dt('share_unavailable');
+                    add(actions, unavailable);
                 }
                 add(actions, button(dt('apply'), function () { show('apply'); }), button(dt('discard'), function () { show('discard'); }), box);
                 add(row, page, created, actions);

@@ -153,7 +153,9 @@
         <tr>
             <td style="width:160px;font-weight:bold;">{$i.label|escape}</td>
             <td style="width:90px;">{if $i.installed}<span style="color:#2e7d32;">✓ {if $i.version}{$i.version|escape}{else}{$l.yes}{/if}</span>{else}<span style="color:#bbb;">—</span>{/if}</td>
-            <td style="color:#666;">{if $i.available}{$l.integration_available}{elseif $i.installed}{$l.integration_files_missing}{else}{$l.integration_not_installed}{/if}</td>
+            <td style="color:#666;">{if $i.available}{$l.integration_available}{elseif $i.installed}{$l.integration_files_missing}{else}{$l.integration_not_installed}{/if}
+                {if $i.key == 'pdotools' && $i.available}<br>{$l.fenom_chunks} {if $i.fenom_chunks}{$l.on}{else}{$l.off}{/if} · {$l.fenom_pages} {if $i.fenom_pages}{$l.on}{else}{$l.off}{/if}{/if}
+            </td>
         </tr>
         {/foreach}
     </table>

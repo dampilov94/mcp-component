@@ -29,7 +29,7 @@ final class RunAction extends WriteAction {
     public function description() {
         return 'Run a snippet with properties, render a chunk with placeholders, or parse a string of MODX tags, in a chosen context and for a chosen resource; '
             . 'returns the output, how long it took, new error-log lines and tags that stayed unparsed (usually a missing element). '
-            . 'Give exactly one of snippet, chunk, text. A snippet\'s echo and return value are joined in output, as MODX does. '
+            . 'Give exactly one of snippet, chunk, text. output holds the processed MODX result; echoed holds any text captured by the outer buffer. '
             . 'The code really runs: anything it changes on the site (saves, deletes, mail) is NOT journaled and modx_undo cannot revert it. '
             . 'Disabled unless the administrator turns it on. An error thrown by the code is a result (ok: false), not a tool error.';
     }

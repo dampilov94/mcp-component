@@ -108,7 +108,7 @@ test("kernel: wire protocol", { skip: available ? false : "PHP with pdo_sqlite i
     assert.equal(text.body.error.code, "unsupported_media_type");
     const put = await fetch(site.url, { method: "PUT", headers: { "X-MCP-Token": admin } });
     assert.equal(put.status, 405);
-    assert.equal(put.headers.get("allow"), "GET, POST");
+    assert.equal(put.headers.get("allow"), "GET, POST, OPTIONS");
   });
 
   await t.test("manifest lists tools with contracts and a matching hash", async () => {
@@ -870,4 +870,33 @@ test("MCP over HTTP preserves warnings and bounds individual and batched respons
   assert.equal(rejected.body.error.data.code, "batch_too_large");
   const notStarted = await rpc(tool(40, "request_status", { request_id: rejectedId }));
   assert.equal(JSON.parse(notStarted.body.result.content[0].text).state, "not_found");
+});
+
+test("browser origins receive an exact CORS preflight and still need a token", { skip: !available }, async (t) => {
+  const origin = "https://inspector.example.test";
+  const site = await startSite({ MODXMCP_TEST_ALLOWED_ORIGINS: origin });
+  t.after(site.stop);
+  const preflight = (sender, headers = "content-type, authorization, mcp-protocol-version, mcp-method, mcp-name") => fetch(site.url, {
+    method: "OPTIONS",
+    headers: { Origin: sender, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": headers },
+  });
+  const allowed = await preflight(origin);
+  assert.equal(allowed.status, 204);
+  assert.equal(await allowed.text(), "");
+  assert.equal(allowed.headers.get("access-control-allow-origin"), origin);
+  assert.equal(allowed.headers.get("access-control-allow-methods"), "POST");
+  assert.match(allowed.headers.get("access-control-allow-headers"), /authorization/i);
+  assert.match(allowed.headers.get("vary"), /Origin.*Access-Control-Request-Method/i);
+  const denied = await preflight("https://unlisted.example.test");
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get("access-control-allow-origin"), null);
+  assert.equal((await preflight(origin, "x-unknown")).status, 400);
+  const args = { jsonrpc: "2.0", id: 1, method: "ping", params: {} };
+  const headers = { Origin: origin, "MCP-Protocol-Version": "2025-11-25", Accept: "application/json, text/event-stream" };
+  const unauthorized = await site.post(null, args, headers);
+  assert.equal(unauthorized.status, 401);
+  assert.equal(unauthorized.headers.get("access-control-allow-origin"), origin);
+  const reply = await site.post(site.info.tokens.read, args, headers);
+  assert.equal(reply.status, 200);
+  assert.match(reply.headers.get("access-control-expose-headers"), /mcp-session-id/i);
 });

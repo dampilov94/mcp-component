@@ -301,16 +301,8 @@ final class Objects {
      */
     public static function assertStaticWrite(Context $context, Kind $kind, $object, array $columns) {
         $fields = $kind->fields();
-        if (!isset($fields['static'], $fields['static_file'])) { return; }
-        $field = $kind->codeField();
-        $touchesPath = false;
-        foreach (array('static', 'static_file', 'source') as $name) {
-            if (array_key_exists($kind->column($name), $columns)) { $touchesPath = true; }
-        }
-        $touchesCode = $field !== null && array_key_exists($kind->column($field), $columns);
-        // A native save of an empty element may write its static file even on a metadata-only update.
-        $writesEmptyCode = $columns && $object && $field !== null && empty($object->get($kind->column($field)));
-        if (!$touchesPath && !$touchesCode && !$writesEmptyCode) { return; }
+        if (!$columns || !isset($fields['static'], $fields['static_file'])) { return; }
+        // Native element processors save a complete record, including its code, on metadata updates.
         $value = function ($name, $default) use ($kind, $columns, $object) {
             $column = $kind->column($name);
             if (array_key_exists($column, $columns)) { return $columns[$column]; }
@@ -418,7 +410,7 @@ final class Objects {
         }
         if ($creating && isset($kind->operations()['make_static']) && !array_key_exists('static', $columns)
             && $modx->getOption('modxmcp.auto_static', null, true)) {
-            StaticFiles::makeStatic($context, $tx, $kind, $id);
+            StaticFiles::makeStatic($context, $tx, $kind, $id, true);
         }
         $kind->afterWrite($modx);
         return $id;

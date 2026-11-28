@@ -16,6 +16,7 @@ final class Capabilities {
         'virtualpage' => array('virtualpage_core_path', 'model/virtualpage/virtualpage.class.php', 'VirtualPage'),
         'clientconfig' => array('clientconfig.core_path', 'model/clientconfig/clientconfig.class.php', 'ClientConfig'),
         'redirector' => array('redirector.core_path', 'model/redirector/redirector.class.php', 'Redirector'),
+        'pdotools' => array('pdotools.core_path', 'model/pdotools/pdotools.class.php', 'pdoTools'),
     );
 
     private $modx;
@@ -85,9 +86,10 @@ final class Capabilities {
     }
 
     /** Integration status plus the installed package version, for people (manager page, capabilities). */
-    public function integrationsReport() {
+    public function integrationsReport(bool $includeAbsentPdoTools = false) {
         $out = array();
         foreach ($this->integrations() as $key => $status) {
+            if ($key === 'pdotools' && !$status['installed'] && !$includeAbsentPdoTools) { continue; }
             $version = null;
             if ($status['installed']) {
                 $query = $this->modx->newQuery('transport.modTransportPackage');
@@ -99,7 +101,12 @@ final class Capabilities {
                     $version = trim($package->get('version_major') . '.' . $package->get('version_minor') . '.' . $package->get('version_patch'), '.');
                 }
             }
-            $out[] = array('key' => $key, 'label' => self::INTEGRATIONS[$key][2], 'version' => $version) + $status;
+            $row = array('key' => $key, 'label' => self::INTEGRATIONS[$key][2], 'version' => $version) + $status;
+            if ($key === 'pdotools') {
+                $row['fenom_chunks'] = $status['available'] && (bool) $this->modx->getOption('pdotools_fenom_default', null, true);
+                $row['fenom_pages'] = $row['fenom_chunks'] && (bool) $this->modx->getOption('pdotools_fenom_parser', null, false);
+            }
+            $out[] = $row;
         }
         return $out;
     }

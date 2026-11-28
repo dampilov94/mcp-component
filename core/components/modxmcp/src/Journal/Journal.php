@@ -132,7 +132,7 @@ final class Journal {
      * @param array $filter session_id, token_id (the changes made with one API token), source, kind, object_key, since / until (unix time, inclusive), after_id, ids (int[]), status,
      *                      tool, query (substring of the summary or of an object's name),
      *                      exclude_undos (skip changesets that are themselves undos),
-     *                      hidden_kinds (exclude changesets that only contain these restricted kinds and restricted order records),
+     *                      hidden_kinds (exclude restricted-only changesets and restricted informational records),
      *                      with_changes (skip changesets that record no change, e.g. a package install)
      */
     public function changesets(array $filter = array(), $limit = 20) {
@@ -193,9 +193,11 @@ final class Journal {
             $where[] = '(NOT EXISTS (SELECT 1 FROM ' . $changes . ' h WHERE h.`changeset_id` = c.`id` AND h.`kind` IN (' . $holders . '))'
                 . ' OR EXISTS (SELECT 1 FROM ' . $changes . ' v WHERE v.`changeset_id` = c.`id` AND v.`kind` NOT IN (' . $holders . ')))';
             $params = array_merge($params, $hidden, $hidden);
-            if (in_array(Visibility::ORDER_KIND, $hidden, true)) {
-                $where[] = '(c.`tool` <> ? OR c.`reversible` <> 0 OR EXISTS (SELECT 1 FROM ' . $changes . ' i WHERE i.`changeset_id` = c.`id`))';
-                $params[] = Visibility::ORDER_TOOL;
+            $hiddenTools = Visibility::hiddenInformationalTools($hidden);
+            if ($hiddenTools) {
+                $toolHolders = implode(',', array_fill(0, count($hiddenTools), '?'));
+                $where[] = '(c.`tool` NOT IN (' . $toolHolders . ') OR c.`reversible` <> 0 OR EXISTS (SELECT 1 FROM ' . $changes . ' i WHERE i.`changeset_id` = c.`id`))';
+                $params = array_merge($params, $hiddenTools);
             }
         }
         if (isset($filter['kind']) || isset($filter['object_key'])) {

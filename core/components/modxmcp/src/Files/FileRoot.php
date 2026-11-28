@@ -202,16 +202,19 @@ final class FileRoot {
      * refused: following them could reach files outside the root, and removing them is not
      * something a snapshot can undo.
      */
-    public function filesBelow(Context $context, $relative, $destination = null, $limit = 500) {
+    public function filesBelow(Context $context, $relative, $destination = null, $limit = 500, &$hasEmpty = null) {
         $start = $this->resolve($relative);
         $base = self::normalize($relative);
         $out = array();
+        $hasEmpty = false;
         $stack = array(array($start, $base));
         while ($stack) {
             list($dir, $rel) = array_pop($stack);
             $entries = @scandir($dir);
             if ($entries === false) { throw new ApiException('validation_failed', "Cannot inspect '{$rel}' before changing the directory."); }
-            foreach (array_diff($entries, array('.', '..')) as $name) {
+            $children = array_diff($entries, array('.', '..'));
+            if (!$children) { $hasEmpty = true; }
+            foreach ($children as $name) {
                 $full = $dir . '/' . $name;
                 $child = $rel === '' ? $name : $rel . '/' . $name;
                 if (is_link($full)) { throw new ApiException('validation_failed', "'{$child}' is a symbolic link; a directory containing links cannot be changed as a whole."); }

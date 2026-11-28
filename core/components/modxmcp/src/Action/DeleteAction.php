@@ -72,7 +72,9 @@ final class DeleteAction extends WriteAction {
             }
             $staticPath = $kind->effectiveContent(Objects::resolveKey($context, $kind, $id))[2];
             if ($kind->usesProcessors()) {
-                Objects::process($context->modx, $kind->processorPath() . $kind->deleteProcessor(), $kind->processorKey($id), $kind->processorOptions());
+                StaticFiles::withoutNativeCleanup($context->modx, $kind, function () use ($context, $kind, $id) {
+                    Objects::process($context->modx, $kind->processorPath() . $kind->deleteProcessor(), $kind->processorKey($id), $kind->processorOptions());
+                });
             } else {
                 $kind->removeObject($context, $id);
             }

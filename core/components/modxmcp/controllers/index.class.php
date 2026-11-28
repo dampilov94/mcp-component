@@ -73,7 +73,7 @@ class ModxmcpIndexManagerController extends modExtraManagerController {
         );
         $integrations = array();
         try {
-            $this->drafts = (new \ModxMCP\Manager\DraftService($this->modx, $this->modx->user))->drafts();
+            $this->drafts = (new \ModxMCP\Manager\DraftService($this->modx, $this->modx->user))->drafts($_SERVER);
             $this->sharePreview = \ModxMCP\Manager\DraftService::shareEndpoint($this->modx, $_SERVER) !== null;
         } catch (Throwable $e) {
             $this->modx->log(modX::LOG_LEVEL_ERROR, '[modxmcp] Manager page, drafts: ' . $e->getMessage());
@@ -83,7 +83,7 @@ class ModxmcpIndexManagerController extends modExtraManagerController {
         try {
             $overview = (new \ModxMCP\Manager\Overview($this->modx, $this->modx->user))->data();
             $capabilities = new \ModxMCP\Capabilities($this->modx);
-            $integrations = $capabilities->integrationsReport();
+            $integrations = $capabilities->integrationsReport(true);
 
             // Groups the admin can switch off for the whole site, split into add-ons vs core MODX.
             $disabled = array_flip($capabilities->disabledGroups());
@@ -117,7 +117,7 @@ class ModxmcpIndexManagerController extends modExtraManagerController {
             if (!$d['exists']) { $state = $lex('modxmcp_cmp_danger_missing'); $class = 'missing'; }
             elseif ($d['type'] === 'bool') { $state = $lex($d['on'] ? 'modxmcp_cmp_danger_on' : 'modxmcp_cmp_danger_off'); $class = $d['on'] ? 'on' : 'off'; }
             else {
-                $empty = array('allowed_ips' => 'any_address', 'allowed_origins' => 'same_origin', 'static_roots' => 'default_roots');
+                $empty = array('allowed_ips' => 'any_address', 'trusted_proxies' => 'no_trusted_proxies', 'allowed_origins' => 'same_origin', 'static_roots' => 'default_roots');
                 $state = $d['value'] !== '' ? $d['value'] : $lex('modxmcp_cmp_danger_' . $empty[$name]);
                 $class = $d['value'] !== '' ? 'on' : 'off';
             }
@@ -132,6 +132,7 @@ class ModxmcpIndexManagerController extends modExtraManagerController {
             'nav_tokens_desc', 'nav_history_desc', 'nav_graph_desc', 'nav_open',
             'features_title', 'features_intro', 'features_components', 'features_modx', 'features_save',
             'integration_available', 'integration_files_missing', 'integration_not_installed',
+            'fenom_chunks', 'fenom_pages',
             'danger_title', 'danger_intro',
             'api_pause', 'api_resume', 'api_paused', 'api_paused_hint', 'api_working',
             'recorder_missing', 'recorder_disabled', 'recorder_incomplete', 'recorder_unknown', 'recorder_missing_events',

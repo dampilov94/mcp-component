@@ -97,11 +97,13 @@ final class Runner {
 
         $tags = array();
         $count = 0;
-        if ($text !== '') {
-            preg_match_all('/\[\[[^\[\]\r\n]{1,300}\]\]/u', $text, $found, PREG_OFFSET_CAPTURE);
-            $count = count($found[0]);
-            foreach (array_slice($found[0], 0, self::TAG_LIMIT) as $tag) {
-                $tags[] = array('tag' => $tag[0], 'line' => substr_count(substr($text, 0, $tag[1]), "\n") + 1);
+        foreach (array('output' => $text, 'echoed' => $captured) as $source => $body) {
+            if ($body === '') { continue; }
+            preg_match_all('/\[\[[^\[\]\r\n]{1,300}\]\]/u', $body, $found, PREG_OFFSET_CAPTURE);
+            $count += count($found[0]);
+            foreach (array_slice($found[0], 0, self::TAG_LIMIT - count($tags)) as $tag) {
+                $tags[] = array('tag' => $tag[0], 'line' => substr_count(substr($body, 0, $tag[1]), "\n") + 1)
+                    + ($source === 'echoed' ? array('source' => 'echoed') : array());
             }
         }
         $out['unparsed_tags'] = $tags;

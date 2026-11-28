@@ -20,7 +20,7 @@ final class ReadFileAction extends Action {
         return 'Read a file from a media source or from an installed component\'s code. Returns text with its '
             . 'revision (pass it to modx_write_file as expected_revision); long files are cut at max_bytes. '
             . 'Binary files report their size only, unless as_base64 is true. With start_line / end_line (1-based) or '
-            . 'numbered, the text comes back as numbered lines (like modx_view_code) for modx_edit_file; the result names the root.';
+            . 'numbered, the text comes back as numbered lines (like modx_view_code) for modx_edit_file. The result includes the root id and the maximum file size for line edits.';
     }
 
     public function inputSchema() {
@@ -38,7 +38,7 @@ final class ReadFileAction extends Action {
     public function outputSchema() {
         return Schema::obj(array(
             'root' => Schema::str(), 'path' => Schema::str(), 'size' => Schema::int(), 'revision' => Schema::str(), 'binary' => Schema::bool(),
-            'content' => Schema::str(), 'truncated' => Schema::bool(),
+            'content' => Schema::str(), 'truncated' => Schema::bool(), 'line_edit_max_bytes' => Schema::int('Maximum file size for modx_edit_file.'),
         ), array('path', 'size', 'revision', 'binary'), true);
     }
 
@@ -55,6 +55,7 @@ final class ReadFileAction extends Action {
         $result = array(
             'root' => $root->id, 'path' => $relative, 'size' => $state['size'], 'modified' => date('c', (int) @filemtime($path)),
             'revision' => Snapshot::revision($state), 'binary' => $state['encoding'] === 'base64',
+            'line_edit_max_bytes' => FileLines::editLimit($context->modx),
         );
         if ($lines && $result['binary']) { throw new ApiException('validation_failed', 'Line windows are for text files; this file is binary.'); }
         if ($result['binary']) {

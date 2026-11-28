@@ -23,15 +23,15 @@ Ext.onReady(function () {
 
     var COLORS = {
         template: '#2563eb', chunk: '#16a34a', snippet: '#d97706',
-        tv: '#9333ea', plugin: '#dc2626', resource: '#64748b', missing: '#ef4444'
+        tv: '#9333ea', plugin: '#dc2626', resource: '#64748b', vp_handler: '#0f766e', missing: '#ef4444'
     };
     var LABEL = {
         template: t('templates'), chunk: t('chunks'), snippet: t('snippets'), tv: 'TV',
-        plugin: t('plugins'), resource: t('resources'), missing: t('broken_links')
+        plugin: t('plugins'), resource: t('resources'), vp_handler: 'VirtualPage', missing: t('broken_links')
     };
     var ONE = {
         template: t('template'), chunk: t('chunk'), snippet: t('snippet'), tv: 'TV',
-        plugin: t('plugin'), resource: t('resource'), missing: t('missing')
+        plugin: t('plugin'), resource: t('resource'), vp_handler: 'VirtualPage', missing: t('missing')
     };
     var EDIT = {
         template: 'element/template/update', chunk: 'element/chunk/update',
@@ -61,7 +61,7 @@ Ext.onReady(function () {
     // Rows follow the manager's own tree order (Resources, then Elements: templates, TVs,
     // chunks, snippets, plugins) so the graph matches where things live in the UI. Broken
     // references have no home in that tree, so they sit at the bottom.
-    var LANE_ORDER = ['resource', 'template', 'tv', 'chunk', 'snippet', 'plugin', 'missing'];
+    var LANE_ORDER = ['resource', 'vp_handler', 'template', 'tv', 'chunk', 'snippet', 'plugin', 'missing'];
     // Base geometry, scaled live by the density slider. Repulsion falls off as 1/d², so it is
     // scaled by spread² to keep the same visual separation as distances grow.
     var BASE_ROW_GAP = 215, BASE_LINK = 140, BASE_REP = 4200, BASE_CELL = 170;
@@ -322,7 +322,7 @@ Ext.onReady(function () {
     // ---- sidebar ----------------------------------------------------------------------
     function renderTypes(counts) {
         var html = '';
-        ['template', 'chunk', 'snippet', 'tv', 'plugin', 'resource', 'missing'].forEach(function (t) {
+        ['template', 'chunk', 'snippet', 'tv', 'plugin', 'resource', 'vp_handler', 'missing'].forEach(function (t) {
             if (!counts[t]) { return; }
             html += '<label><input type="checkbox" data-type="' + t + '"' + (typeOn[t] !== false ? ' checked' : '') + '>'
                  + dot(t) + '<span class="c">' + esc(LABEL[t]) + '</span><span class="n">' + counts[t] + '</span></label>';
@@ -338,7 +338,7 @@ Ext.onReady(function () {
 
     function renderLegend(counts) {
         var html = '';
-        ['template', 'chunk', 'snippet', 'tv', 'plugin', 'resource', 'missing'].forEach(function (t) {
+        ['template', 'chunk', 'snippet', 'tv', 'plugin', 'resource', 'vp_handler', 'missing'].forEach(function (t) {
             if (counts[t]) { html += '<span>' + dot(t) + esc(LABEL[t]) + '</span>'; }
         });
         $('g-legend').innerHTML = html;
@@ -754,7 +754,7 @@ Ext.onReady(function () {
 
         html += '<div class="acts">';
         var u = mgrUrl(n.type, n.id);
-        if (u) { html += '<a class="g-btn" href="' + esc(u) + ('" target="_blank">' + h('edit') + '</a>'); }
+        if (u) { html += '<a class="g-btn" href="' + esc(u) + ('" target="_blank" rel="noopener">' + h('edit') + '</a>'); }
         if (n.type !== 'missing') { html += ('<button class="g-btn" data-iso="1">' + h('isolate') + '</button>'); }
         html += '</div>';
 

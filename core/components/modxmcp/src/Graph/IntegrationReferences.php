@@ -6,6 +6,13 @@ use ModxMCP\Integration\VirtualPage;
 
 /** Structural references held in add-on records, shared by the graph and deletion previews. */
 final class IntegrationReferences {
+    public static function dynamicHandlers(\modX $modx): iterable {
+        try {
+            VirtualPage::load($modx);
+            yield from $modx->getIterator('vpHandler', array('type' => 3));
+        } catch (\Throwable $e) { /* The add-on or its tables may be absent. */ }
+    }
+
     public static function scan(\modX $modx): iterable {
         try {
             Migx::load($modx);
