@@ -1,0 +1,5 @@
+# Development history and live-stand checks are outside the code review snapshot.
+docs/tasks/**
+scripts/stand/**
+repo_component*.xml
+repomix-output*.xml

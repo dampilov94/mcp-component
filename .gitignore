@@ -1,4 +1,6 @@
 node_modules/
+/repo_component*.xml
+/repomix-output*.xml
 core/packages/
 _packages/
 *.transport.zip

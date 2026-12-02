@@ -40,6 +40,18 @@ stages have landed. It is not compatible with 1.x clients or tool names.
 
 Use the code as the source of truth. `README.md` is the installation and client guide;
 `CHANGELOG.md` is the release history. `AGENTS.md` is the concise agent entry point.
+The 1.x help is available in `core/components/modxmcp/docs/` at tag `v1.10.0`.
+
+## Code review snapshot
+
+Run this from the repository root to create a line-numbered Repomix snapshot.
+
+```sh
+npx repomix@latest --ignore "**/tests/**" --truncate-base64 --output-show-line-numbers -o repo_component.xml
+```
+
+Repomix applies `.gitignore` and `.repomixignore`. The review snapshot omits tests,
+historical task briefs, stand scripts, local configuration and previous snapshots.
 
 ## Changing a tool
 
@@ -111,9 +123,8 @@ Only prepare a release when requested. Keep the version aligned in `_build/build
 `Kernel::VERSION`, `package.json`, both root version fields in `package-lock.json`, and
 `CHANGELOG.md`. Run local checks. The builder needs a real MODX installation and reads
 `_build/`, `core/`, `assets/`, `README.md`, `CHANGELOG.md` and `LICENSE`. Run
-`_build/build.transport.php` in that environment; the transport ZIP is written to the build
-site's `core/packages/`. Prefer CLI: the web entry requires the API token in a `key` query
-parameter, which can expose it through browser history or server logs.
+`php _build/build.transport.php` in that environment. The CLI builder writes the transport
+ZIP to the build site's `core/packages/`.
 
 Verify archive contents and ensure they contain no credentials, backups or development
 artifacts. The Node package can be prepared with `npm pack --ignore-scripts`. The optional
